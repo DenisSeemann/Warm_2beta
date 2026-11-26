@@ -1191,6 +1191,8 @@
         '<div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-lp="' + i + '">Открыть</button><button type="button" class="btn btn-danger btn-sm" data-dp="' + i + '">✕</button></div></div>';
     }).join('') : '<div style="font-size:13px;color:var(--text-muted)">Нет сохранённых объектов</div>';
 
+    var appUrl = 'https://denisseemann.github.io/Warm_2beta/';
+
     openModal('Сохранение и объекты',
       '<div class="form-group"><label class="form-label">Название объекта</label><input type="text" id="p-name" class="form-input" value="' + state.projectName + '"></div>' +
       '<button type="button" id="p-save" class="btn btn-primary btn-block">💾 Сохранить в память устройства</button>' +
@@ -1199,9 +1201,28 @@
         '<button type="button" id="p-import-btn" class="btn btn-outline btn-sm">📥 Импорт JSON</button>' +
         '<input type="file" id="p-import-file" accept=".json,application/json" style="display:none">' +
       '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px;max-height:34dvh;overflow-y:auto">' + listHtml + '</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;max-height:26dvh;overflow-y:auto">' + listHtml + '</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--border);background:var(--bg-soft)">' +
+        '<img src="qr.png" alt="QR" style="width:62px;height:62px;border-radius:8px;border:1px solid var(--border);background:#fff;flex-shrink:0">' +
+        '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px">' +
+          '<b style="font-size:12px">Открыть на смартфоне</b>' +
+          '<small style="font-size:10.5px;color:var(--text-muted);word-break:break-all">' + appUrl + '</small>' +
+          '<button type="button" id="p-copy-url" class="btn btn-outline btn-sm" style="align-self:flex-start;padding:4px 8px;font-size:11px">📋 Копировать ссылку</button>' +
+        '</div>' +
+      '</div>' +
       '<button type="button" id="p-reset" class="btn btn-danger btn-block">Сбросить на базовый дом</button>',
       function (b) {
+        var copyBtn = b.querySelector('#p-copy-url');
+        if (copyBtn) {
+          copyBtn.onclick = function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(appUrl).then(function () {
+                copyBtn.textContent = '✓ Скопировано';
+              });
+            }
+          };
+        }
+
         b.querySelector('#p-save').onclick = function () {
           state.projectName = b.querySelector('#p-name').value.trim() || 'Объект';
           saveState();

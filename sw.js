@@ -1,10 +1,11 @@
-var CACHE_NAME = 'warm-v2-cache-v1';
+var CACHE_NAME = 'warm-v2-cache-v2';
 var ASSETS = [
   './',
   './index.html',
   './style.css',
-  './dlc/dlc_houses.js',
+  './qr.png',
   './dlc/dlc_cities.js',
+  './dlc/dlc_houses.js',
   './dlc/dlc_materials.js',
   './dlc/dlc_boilers.js',
   './engine.js',
