@@ -280,6 +280,7 @@ window.RenderReport = (function () {
     var dTCold = Math.max(0, report.targetIn - report.city.t5);
     var ventCold = window.WarmEngine.calcVentilation(state, geom, dTCold);
     var recLabel = ventCold.recType === 'rotary' ? 'роторный (КПД 80%)' : (ventCold.recType === 'plate' ? 'пластинчатый (КПД 65%)' : 'естественная (КПД 0%)');
+    var qrSrc = new URL('qr.png', window.location.href).href;
 
     var constHtml = constRows.map(function (row) {
       return '<tr><td><b>' + row.name + '</b><br><span style="color:#475569;font-size:10px">' + row.pie + '</span></td>' +
@@ -293,7 +294,8 @@ window.RenderReport = (function () {
         '.meta{color:#475569;font-size:11px;margin-bottom:10px}' +
         '.kpi{display:flex;gap:10px;margin:10px 0} .kpi div{flex:1;border:1px solid #CBD5E1;border-radius:6px;padding:8px}' +
         'table{width:100%;border-collapse:collapse;margin-top:6px} th,td{border:1px solid #CBD5E1;padding:6px 8px;text-align:left}' +
-        'th{background:#F1F5F9;font-weight:700} .sign{margin-top:22px;display:flex;justify-content:space-between;font-size:11px;color:#334155}' +
+        'th{background:#F1F5F9;font-weight:700} .sign{margin-top:18px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#334155}' +
+        '.qr-foot{display:flex;align-items:center;gap:8px} .qr-foot img{width:54px;height:54px;border:1px solid #CBD5E1;border-radius:4px}' +
         '.page2{page-break-before:always;break-before:page;padding-top:4mm}' +
         '.f-box{background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px;padding:8px 10px;margin:8px 0}' +
         '.formula{font-family:"Courier New",Consolas,monospace;background:#FFFFFF;border:1px solid #94A3B8;border-radius:4px;padding:4px 8px;font-weight:700;margin:4px 0;font-size:11px}' +
@@ -320,7 +322,10 @@ window.RenderReport = (function () {
           return '<tr><td>' + f.name + '</td><td style="text-align:right">' + f.qty + '</td><td style="text-align:right"><b>' + f.cost.toLocaleString('ru-RU') + ' ' + curSym + '</b></td></tr>';
         }).join('') +
       '</tbody></table>' +
-      '<div class="sign"><span>Лист 1 из 2 · ПО «ТеплоРасчёт Beta 2.0»</span><span>Подпись инженера: _______________</span></div>' +
+      '<div class="sign">' +
+        '<div class="qr-foot"><img src="' + qrSrc + '" alt="QR"><span>Лист 1 из 2 · ПО «ТеплоРасчёт Beta 2.0»<br><small style="color:#64748B">https://denisseemann.github.io/Warm_2beta/</small></span></div>' +
+        '<span>Подпись инженера: _______________</span>' +
+      '</div>' +
 
       '<div class="page2">' +
         '<h1>Приложение: Методика и расчётные формулы (СП 50 / СП 60 / СП 402)</h1>' +
