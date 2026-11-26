@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1D6CE0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="ТеплоРасчёт">
+  <title>ТеплоРасчёт Beta 2.0 — Калькулятор теплопотерь и котельной</title>
+  <link rel="manifest" href='data:application/manifest+json,{"name":"ТеплоРасчёт Beta 2.0","short_name":"ТеплоРасчёт","start_url":".","display":"standalone","background_color":"#EEF3F9","theme_color":"#1D6CE0"}'>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-title">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect width="28" height="28" rx="7" fill="#1D6CE0"/>
+            <path d="M14 6L22 12.5H20V21H8V12.5H6L14 6Z" fill="#FFFFFF"/>
+            <circle cx="14" cy="16" r="2.5" fill="#FF7A00"/>
+          </svg>
+        </span>
+        <span id="header-screen-title">1. Конфигуратор дома</span>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <section id="tab-1" class="tab-view active" data-title="1. Конфигуратор дома"></section>
+      <section id="tab-2" class="tab-view" data-title="2. Утепление и Теплоконтур"></section>
+      <section id="tab-3" class="tab-view" data-title="3. Симулятор котельной"></section>
+      <section id="tab-4" class="tab-view" data-title="4. Расчётный лист"></section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Навигация">
+      <button type="button" class="nav-item active" data-tab="1">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/>
+        </svg>
+        <span>1. Дом</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="2">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L3 7l9 5 9-5-9-5z"/>
+          <path d="M3 12l9 5 9-5"/>
+          <path d="M3 17l9 5 9-5"/>
+        </svg>
+        <span>2. Теплоконтур</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="3">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="2" width="14" height="20" rx="2"/>
+          <path d="M12 8c1.5 1.8 2.2 3.1 2.2 4.4a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.6 2.2-4.4z"/>
+          <line x1="9" y1="18" x2="15" y2="18"/>
+        </svg>
+        <span>3. Котельная</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="4">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="20" x2="18" y2="10"/>
+          <line x1="12" y1="20" x2="12" y2="4"/>
+          <line x1="6" y1="20" x2="6" y2="14"/>
+        </svg>
+        <span>4. Расчёт</span>
+      </button>
+    </nav>
+
+    <div id="modal-backdrop" class="modal-backdrop hidden">
+      <div class="modal-sheet" role="dialog" aria-modal="true">
+        <div class="modal-drag-bar"></div>
+        <div class="modal-header">
+          <h2 id="modal-title">Настройка</h2>
+          <button type="button" id="modal-close" class="btn btn-outline btn-sm" aria-label="Закрыть">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="dlc/dlc_cities.js"></script>
+  <script src="dlc/dlc_houses.js"></script>
+  <script src="dlc/dlc_materials.js"></script>
+  <script src="dlc/dlc_boilers.js"></script>
+  <script src="engine.js"></script>
+  <script src="render/render_house.js"></script>
+  <script src="render/render_ui.js"></script>
+  <script src="render/render_boiler.js"></script>
+  <script src="render/render_report.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
