@@ -1,0 +1,15 @@
+{
+  "name": "ТеплоРасчёт Beta 2.0",
+  "short_name": "ТеплоРасчёт",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#EEF3F9",
+  "theme_color": "#1D6CE0",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%231D6CE0'/%3E%3Cpath d='M256 110L410 235h-35v155H137V235h-35z' fill='%23fff'/%3E%3Ccircle cx='256' cy='295' r='42' fill='%23FF7A00'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}
