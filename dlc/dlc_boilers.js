@@ -1,5 +1,19 @@
 window.DLC_BOILERS = {
   sources: [
+    { id: 'gas_dual_24', 
+	  name: 'Газовый 2-контурный 24 кВт',
+	  iconType: 'gas_dual', isDual: true,
+	  powerKw: 24,
+	  minModulation: 0.30,
+	  efficiency: 0.92 
+	},
+    { id: 'gas_dual_30',
+      name: 'Газовый 2-контурный 30 кВт',
+	  iconType: 'gas_dual',
+	  isDual: true, powerKw: 30,
+	  minModulation: 0.30,
+	  efficiency: 0.92 
+	},
     {
       id: 'gas_24',
       name: 'Газовый котёл 24 кВт',

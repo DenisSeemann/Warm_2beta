@@ -9,6 +9,7 @@ window.RenderBoiler = (function () {
   function getEquipSvg(type) {
     var icons = {
       gas: '<svg viewBox="0 0 28 28" width="24" height="24" fill="none"><rect x="5" y="2" width="18" height="24" rx="3" fill="#EFF6FF" stroke="#1D6CE0" stroke-width="1.8"/><path d="M14 8c2 2.4 3 4.2 3 6a3 3 0 0 1-6 0c0-1.8 1-3.6 3-6z" fill="#FF7A00"/><rect x="9" y="20" width="10" height="3" rx="1" fill="#1D6CE0"/></svg>',
+      gas_dual: '<svg viewBox="0 0 28 28" width="24" height="24" fill="none"><rect x="4" y="2" width="20" height="24" rx="3" fill="#EFF6FF" stroke="#1D6CE0" stroke-width="1.8"/><path d="M10.5 8.5c1.5 1.8 2.2 3.2 2.2 4.5a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.7 2.2-4.5z" fill="#FF7A00"/><path d="M18 9.5c1.3 1.8 2 3 2 4.1a2 2 0 0 1-4 0c0-1.1.7-2.3 2-4.1z" fill="#0284C7"/><rect x="8" y="20" width="12" height="3" rx="1" fill="#1D6CE0"/></svg>',
       electric: '<svg viewBox="0 0 28 28" width="24" height="24" fill="none"><circle cx="14" cy="14" r="12" fill="#FEF9C3"/><path d="M15.5 4L7 15.5h6.5L12 24l9-11.5h-6.5L15.5 4z" fill="#EAB308" stroke="#CA8A04" stroke-width="1.2" stroke-linejoin="round"/></svg>',
       solid: '<svg viewBox="0 0 28 28" width="24" height="24" fill="none"><rect x="19" y="3" width="3.5" height="9" rx="1" fill="#64748B"/><path d="M3 13l11-7 11 7v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V13z" fill="#FEF3C7" stroke="#B45309" stroke-width="1.7"/><rect x="10" y="16" width="8" height="8" rx="1" fill="#EA580C"/></svg>',
       geo: '<svg viewBox="0 0 28 28" width="24" height="24" fill="none"><line x1="2" y1="8" x2="26" y2="8" stroke="#16A34A" stroke-width="2.2" stroke-linecap="round"/><rect x="10" y="8" width="8" height="17" rx="3" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/><path d="M12.5 5v17a1.5 1.5 0 0 0 3 0V5" stroke="#0284C7" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -21,7 +22,7 @@ window.RenderBoiler = (function () {
     };
     return icons[type] || icons.gas;
   }
-
+  
   function renderTab3(container, state, report, handlers) {
     var city = (report && report.city) || { name: 'Екатеринбург', t5: -32, tAvg: -6.0, tMid: 5 };
     var tOut = Number(state.boiler.outdoorTemp);
@@ -76,6 +77,29 @@ window.RenderBoiler = (function () {
       );
     }).join('');
 
+    // Радиатор на неотапливаемую лоджию / балкон
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var overHeated = !!(state.upper && state.upper.overHeated);
+    var isOvEligible = !!(state.cards && state.cards.upper && g.overhangArea > 0 && !overHeated && (overType === 'loggia' || overType === 'balcony'));
+    if (isOvEligible && addedCards['rad_overhang']) {
+      var ovInfo = window.WarmEngine.getOverhangRadiatorInfo(state, targetIn, tOut);
+      var ovName = overType === 'balcony' ? 'Балкон' : 'Лоджия';
+      var ovT = ovInfo.targetTemp;
+      radCardsHtml +=
+        '<div class="equip-card consumer ' + (ovT > 0 ? 'active' : '') + '" data-open-ovrad="1" style="cursor:pointer">' +
+          '<button type="button" class="card-del-x" data-del-boiler="rad_overhang" title="Убрать">✕</button>' +
+          '<div class="equip-top">' +
+            getEquipSvg('radiator') +
+            '<div class="equip-meta">' +
+              '<b>Радиатор: ' + ovName + '</b>' +
+              '<span class="equip-val">' + (ovT <= 0 ? 'Выкл (0 °C)' : ('Цель +' + ovT + ' °C')) + '</span>' +
+            '</div>' +
+            '<span class="equip-kw">' + (ovInfo.kw > 0 ? '-' + ovInfo.kw : '0') + ' кВт</span>' +
+          '</div>' +
+          '<div style="font-size:10.5px;color:var(--primary);font-weight:700;text-align:right">🌡️ Задать температуру ▾</div>' +
+        '</div>';
+    }
+
     var allCons = (window.DLC_BOILERS.consumers || []).concat(state.boiler.customConsumers || []);
     var visibleCons = allCons.filter(function (c) {
       if (c.id === 'vent_base') return false;
@@ -104,17 +128,39 @@ window.RenderBoiler = (function () {
     var visibleSrc = allSrc.filter(function (s) {
       return !!addedCards[s.id] || String(s.id).indexOf('cs_') === 0;
     });
+    var srcValues = state.boiler.sourceValues || {};
 
     var srcHtml = visibleSrc.map(function (s) {
       var isOn = !!state.boiler.activeSources[s.id];
+      var isDual = !!s.isDual || s.iconType === 'gas_dual';
+      var pMax = Number(s.powerKw) || 0;
+      var valvePct = isDual ? Math.max(0, Math.min(100, Number(srcValues[s.id]) || 0)) : 0;
+      var heatKw = isDual ? +(pMax * (1 - valvePct / 100)).toFixed(1) : pMax;
+      var gvsKw = isDual ? +(pMax - heatKw).toFixed(1) : 0;
+      var lMin = isDual ? +((gvsKw * 60) / (4.187 * 30)).toFixed(1) : 0;
+
+      var dualBlock = '';
+      if (isDual) {
+        dualBlock =
+          '<div class="dual-valve-wrap" style="display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px dashed #CBD5E1">' +
+            '<div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700">' +
+              '<span style="color:#16A34A" data-dual-heat="' + s.id + '">🔥 Отопл: ' + heatKw + ' кВт</span>' +
+              '<span style="color:#0284C7" data-dual-gvs="' + s.id + '">🚿 ГВС: ' + gvsKw + ' кВт (' + lMin + ' л/м)</span>' +
+            '</div>' +
+            '<input type="range" class="cons-slider" data-dual-slider="' + s.id + '" min="0" max="100" step="10" value="' + valvePct + '" ' + (!isOn ? 'disabled' : '') + '>' +
+            '<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-muted)"><span>100% Дом</span><span>Клапан 3-ход.</span><span>100% ГВС</span></div>' +
+          '</div>';
+      }
+
       return (
         '<div class="equip-card source ' + (isOn ? 'active' : '') + '">' +
           '<button type="button" class="card-del-x" data-del-boiler="' + s.id + '" title="Убрать">✕</button>' +
           '<div class="equip-top">' +
             getEquipSvg(s.iconType || 'gas') +
-            '<div class="equip-meta"><b>' + s.name + '</b><span class="equip-kw pos">+' + s.powerKw + ' кВт</span></div>' +
+            '<div class="equip-meta"><b>' + s.name + '</b><span class="equip-kw pos" data-src-kw="' + s.id + '">+' + (isDual ? heatKw : pMax) + ' кВт</span></div>' +
             '<label class="toggle-switch"><input type="checkbox" data-toggle-source="' + s.id + '" ' + (isOn ? 'checked' : '') + '><span class="toggle-slider"></span></label>' +
           '</div>' +
+          dualBlock +
         '</div>'
       );
     }).join('');
@@ -138,7 +184,7 @@ window.RenderBoiler = (function () {
 
     bindBoilerEvents(container, state, handlers);
   }
- 
+
   function buildThermometersHtml(tOut, city, balance) {
     var outNorm = Math.max(0, Math.min(1, (tOut - (-45)) / 65));
     var outAngle = -125 + outNorm * 250;
@@ -212,6 +258,14 @@ window.RenderBoiler = (function () {
   
   function bindBoilerEvents(container, state, handlers) {
     if (!handlers) return;
+    
+	var ovRadCard = container.querySelector('[data-open-ovrad]');
+    if (ovRadCard && handlers.onOpenOverhangRadiator) {
+      ovRadCard.addEventListener('click', function (e) {
+        if (e.target.closest('.card-del-x')) return;
+        handlers.onOpenOverhangRadiator();
+      });
+    }
 
     var ventCard = container.querySelector('[data-open-vent]');
     if (ventCard && handlers.onOpenVentilation) {
@@ -240,11 +294,46 @@ window.RenderBoiler = (function () {
 
     container.querySelectorAll('.equip-card.source').forEach(function (card) {
       card.addEventListener('click', function (e) {
-        if (e.target.closest('.card-del-x') || e.target.closest('.toggle-switch')) return;
+        if (e.target.closest('.card-del-x') || e.target.closest('.toggle-switch') || e.target.closest('.dual-valve-wrap')) return;
         var chk = card.querySelector('[data-toggle-source]');
         if (chk && handlers.onToggleSource) {
           handlers.onToggleSource(chk.getAttribute('data-toggle-source'), !chk.checked);
         }
+      });
+    });
+
+    container.querySelectorAll('[data-dual-slider]').forEach(function (sl) {
+      var id = sl.getAttribute('data-dual-slider');
+      var allSrc = (window.DLC_BOILERS.sources || []).concat(state.boiler.customSources || []);
+      var item = allSrc.find(function (x) { return x.id === id; }) || { powerKw: 24 };
+
+      sl.addEventListener('input', function () {
+        var pct = Number(sl.value) || 0;
+        if (!state.boiler.sourceValues) state.boiler.sourceValues = {};
+        state.boiler.sourceValues[id] = pct;
+
+        var pMax = Number(item.powerKw) || 0;
+        var heatKw = +(pMax * (1 - pct / 100)).toFixed(1);
+        var gvsKw = +(pMax - heatKw).toFixed(1);
+        var lMin = +((gvsKw * 60) / (4.187 * 30)).toFixed(1);
+
+        var hEl = container.querySelector('[data-dual-heat="' + id + '"]');
+        var gEl = container.querySelector('[data-dual-gvs="' + id + '"]');
+        var topKwEl = container.querySelector('[data-src-kw="' + id + '"]');
+        if (hEl) hEl.textContent = '🔥 Отопл: ' + heatKw + ' кВт';
+        if (gEl) gEl.textContent = '🚿 ГВС: ' + gvsKw + ' кВт (' + lMin + ' л/м)';
+        if (topKwEl) topKwEl.textContent = '+' + heatKw + ' кВт';
+
+        var tOutNow = Number(state.boiler.outdoorTemp) || -20;
+        var bal = window.WarmEngine.calcBoilerBalance(state, tOutNow);
+        var modSmalls = container.querySelectorAll('.mod-info-box small');
+        if (modSmalls.length > 1) {
+          modSmalls.textContent = 'Мощность котлов: ' + bal.maxSourceKw + ' кВт';
+        }
+      });
+
+      sl.addEventListener('change', function () {
+        if (handlers.onSourceValveSlide) handlers.onSourceValveSlide(id, Number(sl.value) || 0);
       });
     });
 
@@ -283,6 +372,7 @@ window.RenderBoiler = (function () {
         if (handlers.onConsumerSlide) handlers.onConsumerSlide(id, Number(sl.value));
       });
     });
+
     container.querySelectorAll('[data-preset-temp]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (handlers.onOutdoorTempChange) handlers.onOutdoorTempChange(Number(btn.getAttribute('data-preset-temp')));

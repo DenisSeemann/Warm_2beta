@@ -1,4 +1,4 @@
-var CACHE_NAME = 'warm-v2-cache-v2';
+var CACHE_NAME = 'teplohod-v3-cache-v1';
 var ASSETS = [
   './',
   './index.html',
@@ -8,10 +8,12 @@ var ASSETS = [
   './dlc/dlc_houses.js',
   './dlc/dlc_materials.js',
   './dlc/dlc_boilers.js',
+  './dlc/dlc_emitters.js',
   './engine.js',
   './render/render_house.js',
   './render/render_ui.js',
   './render/render_boiler.js',
+  './render/render_emitters.js',
   './render/render_report.js',
   './app.js'
 ];

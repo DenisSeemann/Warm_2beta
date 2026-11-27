@@ -2,7 +2,9 @@ window.RenderHouse = (function () {
   'use strict';
 
   var SVG = {
-    window: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#1D6CE0" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="#EFF6FF"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="12" y1="11" x2="21" y2="11"/></svg>',
+    roofPitched: '<svg viewBox="0 0 32 24" width="28" height="22" fill="none" stroke="#1D6CE0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16L16 5l14 11" /><path d="M6 13.5L16 5.5l10 8V19H6v-5.5z" fill="#EFF6FF" stroke="none"/><path d="M5 19h22" stroke-width="1.8"/><circle cx="16" cy="13.5" r="2.2" fill="#FF7A00" stroke="#1D6CE0" stroke-width="1.4"/></svg>',
+    roofFlat: '<svg viewBox="0 0 32 24" width="28" height="22" fill="none" stroke="#1D6CE0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="24" height="8" rx="1.5" fill="#EFF6FF"/><path d="M4 10V7.5M28 10V7.5M2 18h28"/><line x1="8" y1="14" x2="24" y2="14" stroke="#FF7A00" stroke-width="1.6" stroke-dasharray="3 2"/></svg>',
+    window: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#1D6CE0" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2.5" fill="#EFF6FF"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="12" y1="11" x2="21" y2="11"/></svg>',
     floor: '<svg viewBox="0 0 28 24" width="26" height="22" fill="none" stroke="#1D6CE0" stroke-width="1.8" stroke-linejoin="round"><polygon points="14,6 26,12 14,18 2,12" fill="#EFF6FF"/><line x1="8" y1="9" x2="20" y2="15"/><line x1="20" y1="9" x2="8" y2="15"/></svg>',
     overhang: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#1D6CE0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18v4H3z" fill="#EFF6FF"/><path d="M13 14v6M6 14v3"/></svg>',
     stairs: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h4v-4h4v-4h4V7h4"/><path d="M6 7v5m0 0l-2-2m2 2l2-2" stroke="#1D6CE0" stroke-width="1.8"/></svg>'
@@ -13,66 +15,94 @@ window.RenderHouse = (function () {
     var forms = window.DLC_HOUSES || [];
     var curForm = forms.find(function (h) { return h.id === state.house.formId; }) || forms;
 
-    var roofName = (state.roof && state.roof.type === 'flat') ? 'Плоская' : 'Скатная';
+    var isFlat = state.roof && state.roof.type === 'flat';
+    var roofName = isFlat ? 'Плоская' : 'Скатная';
+    var roofIcon = isFlat ? SVG.roofFlat : SVG.roofPitched;
     var upperTitle = state.upper.type === 'mansard' ? 'Мансарда' : '2 этаж';
     var anLeftTitle = cards.annexLeft ? (geom.annexLeft.name || state.annexLeft.name || 'Пристрой 1') : 'Пристрой 1';
     var anRightTitle = cards.annexRight ? (geom.annexRight.name || state.annexRight.name || 'Пристрой 2') : 'Пристрой 2';
 
+    var upperShowArea = geom.upperCoreArea !== undefined ? geom.upperCoreArea : geom.upperArea;
     var upperFormLine = cards.upper ? (geom.upperFormName || 'Квадратный') : '';
     var upperMetrics = cards.upper
       ? (state.upper.type === 'mansard'
-          ? (geom.upperArea + ' м² · P ' + geom.upperPerim + ' м')
-          : (geom.upperArea + ' м² · h ' + state.upper.height + ' м · P ' + geom.upperPerim + ' м'))
+          ? (upperShowArea + ' м² · P ' + geom.upperPerim + ' м')
+          : (upperShowArea + ' м² · h ' + state.upper.height + ' м · P ' + geom.upperPerim + ' м'))
       : '+ Добавить';
 
     var hasOverhang = geom.overhangArea > 0;
     var overCls = hasOverhang ? 'active' : 'empty';
-    var overSub = hasOverhang ? (geom.overhangArea + ' м²') : 'нет консоли';
+    var overTypeNames = { balcony: 'Балкон', loggia: 'Лоджия', canopy: 'Навес / Консоль' };
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var isOverHeatedNow = overType === 'canopy' ? true : !!(state.upper && state.upper.overHeated);
+    var overTitle = hasOverhang ? (overTypeNames[overType] || 'Консоль / Балкон') : 'Консоль / Балкон';
+    var overSub = hasOverhang
+      ? (geom.overhangArea + ' м²' + (isOverHeatedNow ? ' · отапл.' : ''))
+      : 'нет консоли';
 
     var annexTotalArea = (geom.annexLeft.enabled ? geom.annexLeft.area : 0) + (geom.annexRight.enabled ? geom.annexRight.area : 0);
     var socleOutArea = (geom.socleJoint && geom.socleJoint.socleOutArea) || 0;
-    var hasSocleOut = annexTotalArea > 0 || socleOutArea > 0;
-    var socOutCls = hasSocleOut ? 'active' : 'empty';
-    var socOutSub = annexTotalArea > 0
-      ? ('пристрой ' + annexTotalArea + ' м²')
-      : (socleOutArea > 0 ? ('выступ ' + socleOutArea + ' м²') : 'нет выступа');
+
+    // Отмостка / Терраса 1 (под Пристроем 1 или от выступающего подвала)
+    var hasSocOut1 = geom.annexLeft.enabled || socleOutArea > 0;
+    var socOut1Sub = geom.annexLeft.enabled
+      ? (geom.annexLeft.area + ' м² (под пристроем)')
+      : (socleOutArea > 0 ? ('выступ подвала ' + socleOutArea + ' м²') : 'нет выступа');
+
+    // Отмостка / Терраса 2 (под Пристроем 2 или от выступающего подвала без 1-го пристроя)
+    var hasSocOut2 = geom.annexRight.enabled || (!geom.annexLeft.enabled && socleOutArea > 0);
+    var socOut2Sub = geom.annexRight.enabled
+      ? (geom.annexRight.area + ' м² (под пристроем)')
+      : ((!geom.annexLeft.enabled && socleOutArea > 0) ? ('выступ подвала ' + socleOutArea + ' м²') : 'нет выступа');
+
+    var anLeftSub = geom.annexLeft.enabled
+      ? ('h ' + geom.annexLeft.height + ' м · P ' + geom.annexLeft.outerPerim + ' м' + (geom.annexLeft.heated ? ' · отапл.' : ''))
+      : '+ Добавить';
+    var anRightSub = geom.annexRight.enabled
+      ? ('h ' + geom.annexRight.height + ' м · P ' + geom.annexRight.outerPerim + ' м' + (geom.annexRight.heated ? ' · отапл.' : ''))
+      : '+ Добавить';
 
     container.innerHTML =
       '<div class="doll-grid">' +
+        /* Ряд 1: Крыша */
         '<button type="button" class="doll-slot slot-roof mandatory-blue active" data-slot="roof">' +
-          '<span class="slot-ico">🔺</span>' +
+          '<span class="slot-ico">' + roofIcon + '</span>' +
           '<div class="slot-info"><b>Крыша (' + roofName + ')</b><small>Площадь кровли: ' + geom.roofArea + ' м²</small></div>' +
         '</button>' +
 
-        buildOptionalSlot('annexLeft', '🏚️', anLeftTitle, cards.annexLeft, '',
-          geom.annexLeft.enabled ? (geom.annexLeft.area + ' м²' + (geom.annexLeft.heated ? ' · отапл.' : '')) : '+ Добавить') +
+        /* Ряд 2: Балкон | 2 этаж | Окна + Двери */
+        '<button type="button" class="doll-slot slot-overhang ' + overCls + '" data-slot="overhang">' +
+          '<span class="slot-ico">' + (hasOverhang ? SVG.overhang : '➕') + '</span>' +
+          '<b>' + overTitle + '</b>' +
+          '<small>' + overSub + '</small>' +
+        '</button>' +
 
-        buildOptionalSlot('upper', '🏢', upperTitle, cards.upper, upperFormLine, upperMetrics) +
+        buildOptionalSlot('upper', '🏢', upperTitle, cards.upper, upperFormLine, upperMetrics, 'slot-upper') +
 
-        buildOptionalSlot('annexRight', '🌿', anRightTitle, cards.annexRight, '',
-          geom.annexRight.enabled ? (geom.annexRight.area + ' м²' + (geom.annexRight.heated ? ' · отапл.' : '')) : '+ Добавить') +
+        '<div class="dual-openings-slot">' +
+          buildHalfSlot('windows', SVG.window, 'Остекление', cards.windows,
+            cards.windows ? (geom.windowsArea + ' м²') : '+ Добавить') +
+          buildHalfSlot('doors', '🚪', 'Двери', cards.doors,
+            cards.doors ? (geom.doorsCount + ' шт (' + geom.doorsArea + ' м²)') : '+ Добавить') +
+        '</div>' +
 
-        buildOptionalSlot('windows', SVG.window, 'Остекление', cards.windows, '',
-          cards.windows ? (geom.windowsArea + ' м²') : '+ Добавить') +
+        /* Ряд 3: 1 Пристрой | 1 этаж | 2 Пристрой */
+        buildOptionalSlot('annexLeft', '🏚️', anLeftTitle, cards.annexLeft, '', anLeftSub, 'slot-annex-left') +
 
         '<button type="button" class="doll-slot slot-core mandatory-blue active" data-slot="core">' +
           '<span class="slot-ico big">🏠</span>' +
           '<b>1 этаж</b>' +
           '<span style="font-size:11px;font-weight:600;color:var(--text-main);line-height:1.1">' + (curForm ? curForm.name : 'Квадратный') + '</span>' +
-          '<small>' + geom.area1 + ' м² · h ' + geom.height1 + ' м · P ' + geom.perim1 + ' м</small>' +
+          '<small>h ' + geom.height1 + ' м · P ' + geom.perim1 + ' м</small>' +
         '</button>' +
 
-        buildOptionalSlot('doors', '🚪', 'Двери', cards.doors, '',
-          cards.doors ? (geom.doorsCount + ' шт (' + geom.doorsArea + ' м²)') : '+ Добавить') +
+        buildOptionalSlot('annexRight', '🌿', anRightTitle, cards.annexRight, '', anRightSub, 'slot-annex-right') +
 
-        '<div class="dual-overhang-slot">' +
-          '<button type="button" class="doll-slot half-slot ' + overCls + '" data-slot="overhang">' +
-            '<div class="half-txt"><b>Консоль / Балкон</b><small>' + overSub + '</small></div>' +
-          '</button>' +
-          '<button type="button" class="doll-slot half-slot ' + socOutCls + '" data-slot="socleOut">' +
-            '<div class="half-txt"><b>Отмостка / Терраса</b><small>' + socOutSub + '</small></div>' +
-          '</button>' +
-        '</div>' +
+        /* Ряд 4: Отмостка/Терраса 1 | Пол | Отмостка/Терраса 2 */
+        '<button type="button" class="doll-slot slot-socle-out-1 ' + (hasSocOut1 ? 'active' : 'empty') + '" data-slot="socleOut">' +
+          '<b>Отмостка / Терраса 1</b>' +
+          '<small>' + socOut1Sub + '</small>' +
+        '</button>' +
 
         '<button type="button" class="doll-slot slot-floor mandatory-blue active" data-slot="floor">' +
           '<span class="slot-ico">' + SVG.floor + '</span>' +
@@ -80,6 +110,12 @@ window.RenderHouse = (function () {
           '<small>' + (geom.hasSocle ? 'Над подвалом' : 'По грунту') + ' · ' + geom.floorArea + ' м²</small>' +
         '</button>' +
 
+        '<button type="button" class="doll-slot slot-socle-out-2 ' + (hasSocOut2 ? 'active' : 'empty') + '" data-slot="socleOut2">' +
+          '<b>Отмостка / Терраса 2</b>' +
+          '<small>' + socOut2Sub + '</small>' +
+        '</button>' +
+
+        /* Ряд 5: Подвал на всю ширину */
         buildOptionalSlot('socle', SVG.stairs, 'Подвал', cards.socle, '',
           cards.socle ? ((geom.socleHeated ? 'Отапл. ' : 'Холод. ') + geom.socleArea + ' м²') : '+ Добавить', 'slot-basement') +
       '</div>' +
@@ -125,6 +161,19 @@ window.RenderHouse = (function () {
         '<b>' + title + '</b>' +
         midHtml +
         '<small>' + subText + '</small>' +
+      '</button>'
+    );
+  }
+
+  function buildHalfSlot(slotKey, icon, title, isEnabled, subText) {
+    var delBtn = isEnabled
+      ? '<span class="card-del-x" data-remove-slot="' + slotKey + '" title="Убрать">✕</span>'
+      : '';
+    return (
+      '<button type="button" class="doll-slot half-slot ' + (isEnabled ? 'active' : 'empty') + '" data-slot="' + slotKey + '">' +
+        delBtn +
+        '<span class="slot-ico" style="font-size:15px">' + (isEnabled ? icon : '➕') + '</span>' +
+        '<div class="half-txt"><b>' + title + '</b><small>' + subText + '</small></div>' +
       '</button>'
     );
   }

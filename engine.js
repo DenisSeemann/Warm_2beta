@@ -68,24 +68,29 @@ window.WarmEngine = (function () {
     };
   }
 
-  function calcAnnexGeo(annexObj) {
-    if (!annexObj || !annexObj.enabled) {
-      return { enabled: false, heated: false, area: 0, sharedWall: 0, outerWall: 0, name: '', mult: 1.0, useWindowR: false };
+  function calcAnnexGeo(annex) {
+    if (!annex || !annex.enabled) {
+      return { enabled: false, heated: false, area: 0, height: 2.6, outerPerim: 0, outerWall: 0, sharedWall: 0, name: '', mult: 1.0, useWindowR: false };
     }
-    var meta = getAnnexTypeMeta(annexObj);
-    var area = Math.max(4, Number(annexObj.area) || 20);
-    var sharedWall = Math.max(0, Number(annexObj.sharedWallArea) || 10);
-    var outerWall = Math.max(4, +(3 * Math.sqrt(area) * 2.6 - sharedWall).toFixed(1));
+    var meta = getAnnexTypeMeta(annex);
+    var area = Math.max(4, Number(annex.area) || 20);
+    var height = Math.max(1.8, Number(annex.height) || 2.6);
+    var sharedWall = Math.max(0, Number(annex.sharedWallArea) || 0);
+    var autoPerim = +(3 * Math.sqrt(area)).toFixed(1);
+    var outerPerim = (Number(annex.manualPerimeter) > 0) ? Number(annex.manualPerimeter) : autoPerim;
+    var outerWall = +Math.max(2, outerPerim * height).toFixed(1);
     return {
       enabled: true,
-      heated: !!annexObj.heated,
-      name: annexObj.name || meta.typeName,
-      typeId: meta.typeId,
-      mult: meta.mult,
-      useWindowR: meta.useWindowR,
+      heated: !!annex.heated,
       area: area,
+      height: height,
+      outerPerim: outerPerim,
+      outerWall: outerWall,
       sharedWall: sharedWall,
-      outerWall: outerWall
+      name: annex.name || 'Пристрой',
+      typeId: meta.id,
+      mult: meta.mult,
+      useWindowR: meta.useWindowR
     };
   }
 
@@ -262,16 +267,49 @@ window.WarmEngine = (function () {
       ? (houses.find(function (h) { return h.id === state.upper.formId; }) || houseForm)
       : houseForm;
     var upperArea = upperType !== 'none' ? Math.max(10, Number(state.upper.area) || area1) : 0;
+
+    var uJoint = calcUpperJoint(state, area1, upperArea);
+    var overhangArea = uJoint.overhangArea;
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var overHeated = overType === 'canopy' ? true : !!(state.upper && state.upper.overHeated);
+
+    var upperCoreArea = upperType !== 'none'
+      ? Math.max(0, +(upperArea - overhangArea).toFixed(1))
+      : 0;
+
+    var upperNetArea = upperType !== 'none'
+      ? +(upperCoreArea + (overHeated ? overhangArea : 0)).toFixed(1)
+      : 0;
+
     var upperHeight = upperType === 'floor2'
       ? Math.max(2.0, Number(state.upper.height) || 2.7)
       : (upperType === 'mansard' ? 1.5 : 0);
+
+    // Если Навес/Консоль — это единый тёплый 2-й этаж (считаем периметр и стены на всю площадь upperArea без вычета перегородки)
+    var areaForUpperWalls = (overType === 'canopy') ? upperArea : upperCoreArea;
     var upperPerim = upperType !== 'none'
-      ? (state.upper.manualPerimeter > 0 ? Number(state.upper.manualPerimeter) : (upperForm ? upperForm.calcPerimeter(upperArea) : +(4 * Math.sqrt(upperArea)).toFixed(1)))
+      ? (state.upper.manualPerimeter > 0 ? Number(state.upper.manualPerimeter) : (upperForm ? upperForm.calcPerimeter(areaForUpperWalls > 0 ? areaForUpperWalls : upperArea) : +(4 * Math.sqrt(upperArea)).toFixed(1)))
       : 0;
+
+    var overhangSharedWall = 0;
+    var overhangOuterWall = 0;
+    if (upperType !== 'none' && overhangArea > 0 && overType !== 'canopy') {
+      var h2Eff = upperType === 'mansard' ? 2.2 : upperHeight;
+      var sharedLen = Math.min(upperPerim * 0.65, +(Math.sqrt(overhangArea) * 1.4).toFixed(1));
+      var autoShared = +(sharedLen * h2Eff).toFixed(1);
+      var manualShared = Number(state.upper && state.upper.overSharedWallArea);
+      overhangSharedWall = (manualShared > 0) ? manualShared : autoShared;
+
+      var effSharedLen = Math.max(0.5, overhangSharedWall / Math.max(1.5, h2Eff));
+      var depthLen = overhangArea / effSharedLen;
+      overhangOuterWall = +Math.max(2, (effSharedLen + 2 * depthLen) * h2Eff).toFixed(1);
+    }
 
     var grossWall1 = perim1 * height1;
     var availWall1 = Math.max(5, grossWall1 - doorsArea - aLeft.sharedWall - aRight.sharedWall);
-    var grossWall2 = upperType !== 'none' ? (upperPerim * upperHeight) : 0;
+    var grossWall2 = (upperType !== 'none' && areaForUpperWalls > 0)
+      ? Math.max(2, (upperPerim * upperHeight) - overhangSharedWall)
+      : 0;
 
     var winOn1 = windowsArea;
     var winOn2 = 0;
@@ -282,13 +320,10 @@ window.WarmEngine = (function () {
     }
 
     var netWall1 = Math.max(4, availWall1 - winOn1);
-    var upperWallArea = upperType !== 'none' ? +Math.max(2, grossWall2 - winOn2).toFixed(1) : 0;
-
-    var uJoint = calcUpperJoint(state, area1, upperArea);
-    var overhangArea = uJoint.overhangArea;
+    var upperWallArea = (upperType !== 'none' && areaForUpperWalls > 0) ? +Math.max(2, grossWall2 - winOn2).toFixed(1) : 0;
 
     var roofBaseArea = upperType !== 'none'
-      ? +(area1 + uJoint.overhangArea).toFixed(1)
+      ? +(area1 + (overType === 'balcony' ? 0 : uJoint.overhangArea)).toFixed(1)
       : area1;
     var roofSlope = (state.roof && state.roof.type === 'flat') ? 1.0 : 1.18;
     if (upperType === 'mansard') roofSlope = 1.28;
@@ -303,20 +338,22 @@ window.WarmEngine = (function () {
     var groundZones = calcGroundFloorZones(sJoint.floorGroundArea, perim1);
 
     var totalHeated = area1 +
-      (upperType !== 'none' ? upperArea : 0) +
+      upperNetArea +
       (socleHeated ? socleArea : 0) +
       (aLeft.heated ? aLeft.area : 0) +
       (aRight.heated ? aRight.area : 0);
     var upperAvgH = upperType === 'floor2' ? upperHeight : (upperType === 'mansard' ? 2.2 : 0);
     var socleH = socleHeated ? 2.4 : 0;
-    var annexH = 2.6;
+      var annexH1 = aLeft.height || 2.6;
+    var annexH2 = aRight.height || 2.6;
     var totalHeatedVolume = +(
       area1 * height1 +
-      (upperType !== 'none' ? upperArea * upperAvgH : 0) +
+      upperNetArea * upperAvgH +
       (socleHeated ? socleArea * socleH : 0) +
-      (aLeft.heated ? aLeft.area * annexH : 0) +
-      (aRight.heated ? aRight.area * annexH : 0)
+      (aLeft.heated ? aLeft.area * annexH1 : 0) +
+      (aRight.heated ? aRight.area * annexH2 : 0)
     ).toFixed(0);
+
 
     return {
       formName: houseForm ? houseForm.name : 'Квадратный',
@@ -325,8 +362,10 @@ window.WarmEngine = (function () {
       upperCornerMult: upperForm ? (Number(upperForm.cornerMult) || 1.0) : 1.0,
       area1: area1, height1: height1, perim1: perim1, netWall1: +netWall1.toFixed(1),
       windowsArea: windowsArea, doorsCount: doorsCount, doorsArea: doorsArea,
-      upperType: upperType, upperArea: upperArea, upperPerim: upperPerim,
-      upperWallArea: upperWallArea, overhangArea: overhangArea, upperJoint: uJoint,
+      upperType: upperType, upperArea: upperArea, upperCoreArea: upperCoreArea, upperNetArea: upperNetArea, upperPerim: upperPerim,
+      upperWallArea: upperWallArea, overhangArea: overhangArea,
+      overhangSharedWall: overhangSharedWall, overhangOuterWall: overhangOuterWall,
+      upperJoint: uJoint,
       roofArea: roofArea, hasSocle: hasSocle, socleHeated: socleHeated,
       socleArea: socleArea, socleWallArea: socleWallArea, floorArea: floorArea,
       socleJoint: sJoint, groundZones: groundZones,
@@ -335,7 +374,7 @@ window.WarmEngine = (function () {
       totalHeatedArea: +totalHeated.toFixed(1)
     };
   }
- 
+
   function getAnnexRadiatorInfo(state, annexKey, tIn, tOut) {
     var radId = annexKey === 'annexLeft' ? 'rad_annexLeft' : 'rad_annexRight';
     var cards = state.boiler && state.boiler.addedCards ? state.boiler.addedCards : {};
@@ -371,6 +410,59 @@ window.WarmEngine = (function () {
     var grossLossW = ((aGeo.outerWall / rWallEff) + (aGeo.area / rRoofEff) + (aGeo.area / rSocleOut)) * dTAnnex * (aGeo.mult || 1.0);
     var dTHouseToAnnex = Math.max(0, tIn - targetTemp);
     var heatFromHouseW = (aGeo.sharedWall / rWall1) * dTHouseToAnnex;
+    var netRadW = Math.max(0, grossLossW - heatFromHouseW);
+
+    return {
+      active: true,
+      radId: radId,
+      targetTemp: targetTemp,
+      kw: +(netRadW / 1000).toFixed(2),
+      heatFromHouseW: heatFromHouseW
+    };
+  }
+
+  function getOverhangRadiatorInfo(state, tIn, tOut) {
+    var radId = 'rad_overhang';
+    var cards = state.boiler && state.boiler.addedCards ? state.boiler.addedCards : {};
+    var g = calcGeometry(state);
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var overHeated = !!(state.upper && state.upper.overHeated);
+
+    var isEligible = !!(state.cards && state.cards.upper && g.overhangArea > 0 && !overHeated && (overType === 'loggia' || overType === 'balcony'));
+    var isAdded = !!cards[radId];
+
+    if (!isEligible || !isAdded) {
+      return { active: false, radId: radId, targetTemp: 0, kw: 0, heatFromHouseW: 0 };
+    }
+
+    var targetTemp = Number(state.boiler.consumerValues && state.boiler.consumerValues[radId]);
+    if (isNaN(targetTemp)) targetTemp = 0;
+
+    if (targetTemp <= 0) {
+      return { active: false, radId: radId, targetTemp: 0, kw: 0, heatFromHouseW: 0 };
+    }
+
+    var customMats = state.customMaterials || [];
+    var rUpperWall = calcPieR(state.pie.upperWall, customMats);
+    var rWin = calcSingleR(state.pie.windowId, 0.32, customMats);
+    var rFloor = Array.isArray(state.pie.floor) ? calcPieR(state.pie.floor, customMats) : calcSingleR(state.pie.floorId, 0.40, customMats);
+    var rOverhang = Array.isArray(state.pie.overhang) ? calcPieR(state.pie.overhang, customMats) : rFloor;
+    var rOverWin = calcSingleR(state.upper && state.upper.overWindowId, rWin, customMats);
+    var rLoggia = +(rUpperWall * 0.65).toFixed(2);
+
+    var uj = g.upperJoint;
+    var sharedW2 = g.overhangSharedWall || 0;
+    var outerW2 = g.overhangOuterWall || 0;
+
+    var dTOver = Math.max(0, targetTemp - tOut);
+    var floorLossW = (((uj.annexArea * uj.annexMult) + (uj.streetArea * uj.streetMult)) / rOverhang) * dTOver;
+    var wallLossW = overType === 'balcony'
+      ? (((outerW2 + uj.overhangArea) / rOverWin) * dTOver)
+      : ((outerW2 / Math.max(0.1, rLoggia)) * dTOver);
+
+    var grossLossW = floorLossW + wallLossW;
+    var dTHouseToOver = Math.max(0, tIn - targetTemp);
+    var heatFromHouseW = (sharedW2 / rUpperWall) * dTHouseToOver;
     var netRadW = Math.max(0, grossLossW - heatFromHouseW);
 
     return {
@@ -422,9 +514,13 @@ window.WarmEngine = (function () {
       ? calcPieR(state.pie.overhang, customMats)
       : rFloor;
 
-    var rSocleOut = Array.isArray(state.pie.socleOut)
+    var rSocleOut1 = Array.isArray(state.pie.socleOut)
       ? calcPieR(state.pie.socleOut, customMats)
       : rFloor;
+    var rSocleOut2 = Array.isArray(state.pie.socleOut2)
+      ? calcPieR(state.pie.socleOut2, customMats)
+      : rSocleOut1;
+    var rSocleOutAvg = +((rSocleOut1 + rSocleOut2) / 2).toFixed(2);
 
     var rAnnexL = g.annexLeft.useWindowR
       ? calcSingleR(state.annexLeft && state.annexLeft.windowId, rWin, customMats)
@@ -435,31 +531,72 @@ window.WarmEngine = (function () {
 
     var radL = getAnnexRadiatorInfo(state, 'annexLeft', tIn, tOut);
     var radR = getAnnexRadiatorInfo(state, 'annexRight', tIn, tOut);
+    var radOver = getOverhangRadiatorInfo(state, tIn, tOut);
 
     var qWall1 = (g.netWall1 / rWall1) * dT * (g.cornerMult || 1.0);
     var qUpperWall = g.upperType !== 'none' ? (g.upperWallArea / rUpperWall) * dT * (g.upperCornerMult || 1.0) : 0;
-    var qAnnexL = calcAnnexLoss(g.annexLeft, rWall1, rAnnexL, rRoof, rSocleOut, rWin, dT, radL);
-    var qAnnexR = calcAnnexLoss(g.annexRight, rWall1, rAnnexR, rRoof, rSocleOut, rWin, dT, radR);
-    var wallsW = Math.round(qWall1 + qUpperWall + qAnnexL + qAnnexR);
+    var qAnnexL = calcAnnexLoss(g.annexLeft, rWall1, rAnnexL, rRoof, rSocleOut1, rWin, dT, radL);
+    var qAnnexR = calcAnnexLoss(g.annexRight, rWall1, rAnnexR, rRoof, rSocleOut2, rWin, dT, radR);
 
-    var windowsW = Math.round((g.windowsArea / rWin) * dT);
-    var doorsW = Math.round((g.doorsArea / rDoor) * dT);
-    var openingsW = windowsW + doorsW;
-    var roofW = Math.round((g.roofArea / rRoof) * dT);
+    var isAnnexLGlass = !!(g.annexLeft.enabled && g.annexLeft.heated && g.annexLeft.useWindowR);
+    var isAnnexRGlass = !!(g.annexRight.enabled && g.annexRight.heated && g.annexRight.useWindowR);
 
     var uj = g.upperJoint;
     var sj = g.socleJoint;
 
-    var overhangW = (uj.hasUpper && uj.overhangArea > 0)
-      ? (((uj.annexArea * uj.annexMult) + (uj.streetArea * uj.streetMult)) / rOverhang) * dT
-      : 0;
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var overHeated = overType === 'canopy' ? true : !!(state.upper && state.upper.overHeated);
+    var rOverWin = calcSingleR(state.upper && state.upper.overWindowId, rWin, customMats);
+    var rLoggia = +(rUpperWall * 0.65).toFixed(2);
+    var overGlassW = 0;
+    var overWallW = 0;
+    var overhangW = 0;
+
+    if (uj.hasUpper && uj.overhangArea > 0) {
+      var sharedW2 = g.overhangSharedWall || 0;
+      var outerW2 = g.overhangOuterWall || 0;
+      var baseFloorOverW = (((uj.annexArea * uj.annexMult) + (uj.streetArea * uj.streetMult)) / rOverhang) * dT;
+
+      if (overType === 'canopy') {
+        overhangW = baseFloorOverW;
+      } else if (overHeated) {
+        overhangW = baseFloorOverW;
+        if (overType === 'balcony') {
+          overGlassW = ((outerW2 + uj.overhangArea) / rOverWin) * dT;
+        } else if (overType === 'loggia') {
+          overWallW = (outerW2 / Math.max(0.1, rLoggia)) * dT;
+        }
+      } else if (radOver && radOver.active) {
+        overWallW = radOver.heatFromHouseW;
+      } else if (sharedW2 > 0) {
+        var rOuterBuffer = overType === 'balcony' ? rOverWin : Math.max(0.1, rLoggia);
+        var areaOuterBuffer = overType === 'balcony' ? (outerW2 + uj.overhangArea) : outerW2;
+        var rSharedEff = rUpperWall + rOuterBuffer * (sharedW2 / Math.max(0.5, areaOuterBuffer));
+        overWallW = (sharedW2 / rSharedEff) * dT;
+      }
+    }
+
+    var wallsW = Math.round(
+      qWall1 + qUpperWall + overWallW +
+      (isAnnexLGlass ? 0 : qAnnexL) +
+      (isAnnexRGlass ? 0 : qAnnexR)
+    );
+
+    var windowsW = Math.round(
+      ((g.windowsArea / rWin) * dT) + overGlassW +
+      (isAnnexLGlass ? qAnnexL : 0) +
+      (isAnnexRGlass ? qAnnexR : 0)
+    );
+    var doorsW = Math.round((g.doorsArea / rDoor) * dT);
+    var openingsW = windowsW + doorsW;
+    var roofW = Math.round((g.roofArea / rRoof) * dT);
 
     var floorPartW = 0;
     if (sj.hasSocle) {
       var groundW = calcGroundFloorLoss(g.groundZones, rFloor, dT);
       var overSocleW = (sj.contactArea / rFloor) * dT * sj.floorSocleMult;
       var socleWallW = g.socleHeated ? (g.socleWallArea / rSocle) * dT : 0;
-      var rSocleRoof = Math.max(rSocleOut, rRoof);
+      var rSocleRoof = Math.max(rSocleOutAvg, rRoof);
       var socleOutW = g.socleHeated
         ? (((sj.annexArea * sj.annexMult) + (sj.streetArea * sj.streetMult)) / rSocleRoof) * dT
         : 0;
@@ -479,7 +616,7 @@ window.WarmEngine = (function () {
         wall1: rWall1, upperWall: rUpperWall, socle: rSocle,
         annexLeft: rAnnexL, annexRight: rAnnexR,
         window: rWin, door: rDoor, roof: rRoof, floor: rFloor,
-        overhang: rOverhang, socleOut: rSocleOut
+        overhang: rOverhang, socleOut: rSocleOut1, socleOut2: rSocleOut2, overWin: rOverWin, loggia: rLoggia
       },
       wallsW: wallsW, openingsW: openingsW, windowsW: windowsW, doorsW: doorsW,
       roofW: roofW, floorW: floorW, envelopeW: envelopeW,
@@ -487,7 +624,7 @@ window.WarmEngine = (function () {
       hEnvelope: hEnvelope
     };
   }
- 
+
   function calcVentilation(state, g, dT) {
     var b = state.boiler || {};
     var v = b.vent || {};
@@ -543,7 +680,7 @@ window.WarmEngine = (function () {
     var ventLossKw = vent.ventLossKw;
 
     var houseHeatLossKw = +(env.envelopeKw + ventLossKw).toFixed(2);
-    var hTotalHouse = env.hEnvelope + hVent;
+    var hTotalHouse = Math.max(1, env.hEnvelope + hVent);
 
     var addedCards = state.boiler.addedCards || {};
     var consumersList = (window.DLC_BOILERS ? window.DLC_BOILERS.consumers : []).concat(state.boiler.customConsumers || []);
@@ -562,14 +699,17 @@ window.WarmEngine = (function () {
 
     var radL = getAnnexRadiatorInfo(state, 'annexLeft', targetIn, tOut);
     var radR = getAnnexRadiatorInfo(state, 'annexRight', targetIn, tOut);
-    otherConsumersKw += (radL.kw + radR.kw);
+    var radOver = getOverhangRadiatorInfo(state, targetIn, tOut);
+    otherConsumersKw += (radL.kw + radR.kw + radOver.kw);
     otherConsumersKw = +otherConsumersKw.toFixed(2);
 
     var totalHeatLossKw = +(houseHeatLossKw + otherConsumersKw).toFixed(2);
 
     var sourcesList = (window.DLC_BOILERS ? window.DLC_BOILERS.sources : []).concat(state.boiler.customSources || []);
+    var srcValues = state.boiler.sourceValues || {};
     var maxSourceKw = 0;
-    var minSourceKw = 0;
+    var minSingleBoilerKw = Infinity;
+    var totalDualGvsKw = 0;
     var activeSources = [];
 
     for (var j = 0; j < sourcesList.length; j++) {
@@ -577,19 +717,29 @@ window.WarmEngine = (function () {
       var isAdded = !!addedCards[s.id] || String(s.id).indexOf('cs_') === 0;
       if (isAdded && state.boiler.activeSources[s.id]) {
         var pMax = Number(s.powerKw) || 0;
-        maxSourceKw += pMax;
-        minSourceKw += pMax * (Number(s.minModulation) || 0.3);
+        var isDual = !!s.isDual || s.iconType === 'gas_dual';
+        var valvePct = isDual ? Math.max(0, Math.min(100, Number(srcValues[s.id]) || 0)) : 0;
+        var heatKw = isDual ? +(pMax * (1 - valvePct / 100)).toFixed(2) : pMax;
+        var gvsKw = isDual ? +(pMax - heatKw).toFixed(2) : 0;
+        var sMinKw = pMax * (Number(s.minModulation) || 0.3);
+
+        maxSourceKw += heatKw;
+        if (sMinKw < minSingleBoilerKw) minSingleBoilerKw = sMinKw;
+        totalDualGvsKw += gvsKw;
         activeSources.push(s);
       }
     }
+
+    var minSourceKw = activeSources.length > 0 ? minSingleBoilerKw : 0;
     maxSourceKw = +maxSourceKw.toFixed(2);
     minSourceKw = +minSourceKw.toFixed(2);
+    totalDualGvsKw = +totalDualGvsKw.toFixed(2);
 
     var actualIndoorTemp = targetIn;
     var deficitKw = 0;
     var status = 'ok';
 
-    if (maxSourceKw <= 0) {
+    if (maxSourceKw <= 0 && totalDualGvsKw <= 0) {
       status = 'no_source';
       actualIndoorTemp = tOut;
       deficitKw = totalHeatLossKw;
@@ -597,15 +747,23 @@ window.WarmEngine = (function () {
       status = 'deficit';
       deficitKw = +(totalHeatLossKw - maxSourceKw).toFixed(2);
       var availableForHouseW = Math.max(0, (maxSourceKw - otherConsumersKw) * 1000);
-      actualIndoorTemp = hTotalHouse > 0 ? +(tOut + (availableForHouseW / hTotalHouse)).toFixed(1) : targetIn;
+      actualIndoorTemp = +(tOut + (availableForHouseW / hTotalHouse)).toFixed(1);
       actualIndoorTemp = Math.max(tOut, Math.min(targetIn, actualIndoorTemp));
     } else if (totalHeatLossKw > 0 && totalHeatLossKw < minSourceKw) {
       status = 'cycling';
     }
 
-    var modMinTemp = maxSourceKw > 0 ? Math.max(15, +(targetIn - 4).toFixed(0)) : 10;
-    var modMaxTemp = maxSourceKw > 0 ? Math.min(28, +(targetIn + 3).toFixed(0)) : 10;
-    var loadPercent = maxSourceKw > 0 ? Math.round((totalHeatLossKw / maxSourceKw) * 100) : 0;
+    // Реальные физические границы модуляции на правом термометре
+    var modMinTemp = 10;
+    var modMaxTemp = 10;
+    if (maxSourceKw > 0) {
+      var minAvailHouseW = Math.max(0, (minSourceKw - otherConsumersKw) * 1000);
+      var maxAvailHouseW = Math.max(0, (maxSourceKw - otherConsumersKw) * 1000);
+      modMinTemp = Math.max(-35, Math.min(35, Math.round(tOut + (minAvailHouseW / hTotalHouse))));
+      modMaxTemp = Math.max(modMinTemp + 1, Math.min(35, Math.round(tOut + (maxAvailHouseW / hTotalHouse))));
+    }
+
+    var loadPercent = maxSourceKw > 0 ? Math.round((totalHeatLossKw / maxSourceKw) * 100) : (totalDualGvsKw > 0 ? 100 : 0);
 
     return {
       env: env,
@@ -615,6 +773,7 @@ window.WarmEngine = (function () {
       totalDemandKw: totalHeatLossKw,
       maxSourceKw: maxSourceKw,
       minSourceKw: minSourceKw,
+      totalDualGvsKw: totalDualGvsKw,
       activeSources: activeSources,
       actualIndoorTemp: actualIndoorTemp,
       targetIndoorTemp: targetIn,
@@ -647,6 +806,120 @@ window.WarmEngine = (function () {
       }
     };
   }
+ 
+  function calcZoneHeatDemands(state, tIn, tOut) {
+    var env = calcHeatLossAtTemp(state, tIn, tOut);
+    var g = env.geometry;
+    var r = env.rValues;
+    var dT = Math.max(0, tIn - tOut);
+    var vent = calcVentilation(state, g, dT);
+
+    // Доли окон на 1 и 2 этажах (повторяем пропорцию из calcGeometry)
+    var doorsArea = g.doorsArea || 0;
+    var grossWall1 = g.perim1 * g.height1;
+    var availWall1 = Math.max(5, grossWall1 - doorsArea - g.annexLeft.sharedWall - g.annexRight.sharedWall);
+    var upperH = g.upperType === 'floor2' ? (Math.max(2.0, Number(state.upper.height) || 2.7)) : (g.upperType === 'mansard' ? 1.5 : 0);
+    var grossWall2 = g.upperType !== 'none' ? (g.upperPerim * upperH) : 0;
+
+    var win1 = g.windowsArea;
+    var win2 = 0;
+    if (g.upperType !== 'none' && g.windowsArea > 0 && (availWall1 + grossWall2) > 0) {
+      var share1 = availWall1 / (availWall1 + grossWall2);
+      win1 = g.windowsArea * share1;
+      win2 = g.windowsArea - win1;
+    }
+
+    // Вентиляция делится пропорционально отапливаемой площади зон
+    var totalArea = Math.max(1, g.totalHeatedArea);
+    var ventPerM2 = vent.ventLossKw / totalArea;
+
+    // 1. Первый этаж
+    var w1Wall = ((g.netWall1 / r.wall1) * dT * (g.cornerMult || 1.0)) / 1000;
+    var w1Open = ((win1 / r.window) + (doorsArea / r.door)) * dT / 1000;
+    var w1Roof = g.upperType === 'none' ? (env.roofW / 1000) : (((g.upperJoint.exposedRoof1 || 0) / r.roof) * dT / 1000);
+    var w1Floor = (env.floorW - (g.socleHeated ? ((g.socleWallArea / r.socle) * dT) : 0)) / 1000;
+    var zone1Kw = +(w1Wall + w1Open + w1Roof + Math.max(0, w1Floor) + ventPerM2 * g.area1).toFixed(2);
+
+    // 2. Второй этаж / Мансарда
+    var zoneUpperKw = 0;
+    if (g.upperType !== 'none') {
+      var w2Wall = ((g.upperWallArea / r.upperWall) * dT * (g.upperCornerMult || 1.0)) / 1000;
+      var w2Open = (win2 / r.window) * dT / 1000;
+      var w2Roof = Math.max(0, (env.roofW / 1000) - w1Roof);
+      zoneUpperKw = +(w2Wall + w2Open + w2Roof + ventPerM2 * g.upperArea).toFixed(2);
+    }
+
+    // 3. Отапливаемый подвал
+    var zoneSocleKw = 0;
+    if (g.socleHeated) {
+      var wsWall = ((g.socleWallArea / r.socle) * dT) / 1000;
+      zoneSocleKw = +(wsWall + ventPerM2 * g.socleArea).toFixed(2);
+    }
+
+    // 4. Отапливаемые пристрои (общая крыша и пол с домом)
+    var calcHeatedAnnexKw = function (aGeo, rWall) {
+      if (!aGeo || !aGeo.enabled || !aGeo.heated) return 0;
+      var rW = aGeo.useWindowR ? r.window : rWall;
+      var rR = aGeo.useWindowR ? r.window : r.roof;
+      var lossW = ((aGeo.outerWall / rW) + (aGeo.area / rR) + (aGeo.area / (r.socleOut || r.floor))) * dT * (aGeo.mult || 1.0);
+      return +((lossW / 1000) + ventPerM2 * aGeo.area).toFixed(2);
+    };
+
+    var zoneAnnexLKw = calcHeatedAnnexKw(g.annexLeft, r.annexLeft);
+    var zoneAnnexRKw = calcHeatedAnnexKw(g.annexRight, r.annexRight);
+
+    return {
+      core: zone1Kw,
+      upper: zoneUpperKw,
+      socle: zoneSocleKw,
+      annexLeft: zoneAnnexLKw,
+      annexRight: zoneAnnexRKw,
+      totalKw: +(zone1Kw + zoneUpperKw + zoneSocleKw + zoneAnnexLKw + zoneAnnexRKw).toFixed(2)
+    };
+  }
+
+  function calcEmittersBalance(state, tOut) {
+    var tIn = Number(state.boiler && state.boiler.targetIndoorTemp) || 23;
+    var demands = calcZoneHeatDemands(state, tIn, tOut);
+    var emState = state.emitters || { scheduleId: '75_65', zones: {} };
+    var dlc = window.DLC_EMITTERS || { SCHEDULES: [], ITEMS: [] };
+    var sched = dlc.SCHEDULES.find(function (s) { return s.id === emState.scheduleId; }) || dlc.SCHEDULES[0] || { id: '75_65', name: '75/65°C', radMult: 1, floorMult: 1 };
+
+    var byType = { floor: 0, rad: 0, infloor: 0, ceiling: 0 };
+    var byZone = { core: 0, upper: 0, socle: 0, annexLeft: 0, annexRight: 0 };
+
+    ['core', 'upper', 'socle', 'annexLeft', 'annexRight'].forEach(function (zKey) {
+      var slots = (emState.zones && emState.zones[zKey]) || [];
+      var zSum = 0;
+      for (var i = 0; i < slots.length; i++) {
+        var sl = slots[i];
+        if (!sl || !sl.itemId || !(sl.qty > 0)) continue;
+        var item = dlc.ITEMS.find(function (x) { return x.id === sl.itemId; });
+        if (!item) continue;
+        var mult = item.type === 'floor' ? sched.floorMult : (item.id === 'conv_ceil_ir' ? 1.0 : sched.radMult);
+        var kw = (item.baseW * sl.qty * mult) / 1000;
+        zSum += kw;
+        if (byType[item.type] !== undefined) byType[item.type] += kw;
+      }
+      byZone[zKey] = +zSum.toFixed(2);
+    });
+
+    var totalCoveredKw = +(byZone.core + byZone.upper + byZone.socle + byZone.annexLeft + byZone.annexRight).toFixed(2);
+
+    return {
+      schedule: sched,
+      demands: demands,
+      byZone: byZone,
+      byType: {
+        floor: +byType.floor.toFixed(2),
+        rad: +byType.rad.toFixed(2),
+        infloor: +byType.infloor.toFixed(2),
+        ceiling: +byType.ceiling.toFixed(2)
+      },
+      totalDemandKw: demands.totalKw,
+      totalCoveredKw: totalCoveredKw
+    };
+  }
 
   return {
     getMaterialById: getMaterialById, calcPieR: calcPieR, calcSingleR: calcSingleR,
@@ -654,6 +927,7 @@ window.WarmEngine = (function () {
     getAnnexRadiatorInfo: getAnnexRadiatorInfo,
     calcSocleJoint: calcSocleJoint, calcUpperJoint: calcUpperJoint,
     calcGeometry: calcGeometry, calcHeatLossAtTemp: calcHeatLossAtTemp,
-    calcBoilerBalance: calcBoilerBalance, calcFullReport: calcFullReport, calcVentilation: calcVentilation
+    calcBoilerBalance: calcBoilerBalance, calcFullReport: calcFullReport, calcVentilation: calcVentilation,
+	calcEmittersBalance: calcEmittersBalance, calcZoneHeatDemands: calcZoneHeatDemands, getOverhangRadiatorInfo: getOverhangRadiatorInfo
   };
 })();

@@ -93,7 +93,7 @@ window.DLC_HOUSES = [
 
 window.DLC_ANNEX_TYPES = [
   { id: 'living', name: 'Жилой пристрой / комната', mult: 1.0, useWindowR: false, desc: 'Стандартный пирог стен' },
-  { id: 'garage', name: 'Отапливаемый гараж (с воротами)', mult: 1.35, useWindowR: false, desc: 'Учёт секционных ворот (+35%)' },
+  { id: 'garage', name: 'Гараж (с воротами)', mult: 1.35, useWindowR: false, desc: 'Учёт секционных ворот (+35%)' },
   { id: 'veranda', name: 'Утеплённая веранда', mult: 1.65, useWindowR: false, desc: 'Большая площадь окон (+65%)' },
   { id: 'greenhouse', name: 'Теплица / Зимний сад', mult: 1.15, useWindowR: true, desc: 'Стены и кровля = остекление' },
   { id: 'custom', name: 'Свой вариант (задать коэфф.)', mult: 1.2, useWindowR: false, desc: 'Ручной поправочный коэффициент' }

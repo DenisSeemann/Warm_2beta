@@ -1,11 +1,11 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'warm_v2_current_state';
+  var STORAGE_KEY = 'warm_v3_current_state';
   var PROJECTS_KEY = 'warm_v2_saved_projects';
   
   function getDefaultState() {
-    var defaultCity = (window.DLC_CITIES && window.DLC_CITIES[0]) ? window.DLC_CITIES[0] : { id: 'ekb', t5: -32 };
+    var defaultCity = (window.DLC_CITIES && window.DLC_CITIES) ? window.DLC_CITIES : { id: 'ekb', t5: -32 };
     return {
       projectName: 'Новый дом',
       activeTab: '1',
@@ -25,8 +25,8 @@
       upper: { type: 'floor2', formId: 'square', area: 100, height: 2.7, manualPerimeter: 0 },
       socle: { heated: false, area: 100 },
       floorEnv: { typeId: '', customMult: 0.60 },
-      annexLeft: { enabled: false, typeId: 'garage', customMult: 1.35, name: 'Гараж', heated: false, area: 24, sharedWallArea: 12 },
-      annexRight: { enabled: false, typeId: 'veranda', customMult: 1.65, name: 'Веранда', heated: false, area: 18, sharedWallArea: 9 },
+      annexLeft: { enabled: false, typeId: 'garage', customMult: 1.35, name: 'Гараж', heated: false, area: 24, height: 2.6, sharedWallArea: 12 },
+      annexRight: { enabled: false, typeId: 'veranda', customMult: 1.65, name: 'Веранда', heated: false, area: 18, height: 2.6, sharedWallArea: 9 },
       pie: {
         wall1: ['foam_300', '', ''],
         upperWall: ['foam_300', '', ''],
@@ -37,6 +37,7 @@
         floor: ['fc_slab_200', 'fi_eps_50', ''],
         overhang: ['fc_slab_200', 'fi_eps_100', ''],
         socleOut: ['fc_slab_200', 'fi_eps_100', ''],
+        socleOut2: ['fc_slab_200', 'fi_eps_100', ''],
         windowId: 'win_1cam', doorId: 'door_metal'
       },
       customMaterials: [],
@@ -46,6 +47,16 @@
         activeSources: {},
         consumerValues: { vent_base: 60, gvs_boiler: 150, banya: 0, pool: 0 },
         customSources: [], customConsumers: []
+      },
+      emitters: {
+        scheduleId: '75_65',
+        zones: {
+          core: [],
+          upper: [],
+          socle: [],
+          annexLeft: [],
+          annexRight: []
+        }
       }
     };
   }
@@ -58,6 +69,10 @@
     if (!Array.isArray(mergedPie.floor)) mergedPie.floor = def.pie.floor.slice();
     if (!Array.isArray(mergedPie.overhang)) mergedPie.overhang = def.pie.overhang.slice();
     if (!Array.isArray(mergedPie.socleOut)) mergedPie.socleOut = def.pie.socleOut.slice();
+    if (!Array.isArray(mergedPie.socleOut2)) mergedPie.socleOut2 = def.pie.socleOut2.slice();
+
+    var parsedEm = parsed.emitters || {};
+    var mergedEmZones = Object.assign({}, def.emitters.zones, parsedEm.zones || {});
 
     return Object.assign({}, def, parsed, {
       cards: Object.assign({}, def.cards, parsed.cards || {}),
@@ -69,7 +84,11 @@
       annexLeft: Object.assign({}, def.annexLeft, parsed.annexLeft || {}),
       annexRight: Object.assign({}, def.annexRight, parsed.annexRight || {}),
       pie: mergedPie,
-      boiler: Object.assign({}, def.boiler, parsed.boiler || {})
+      boiler: Object.assign({}, def.boiler, parsed.boiler || {}),
+      emitters: {
+        scheduleId: parsedEm.scheduleId || def.emitters.scheduleId,
+        zones: mergedEmZones
+      }
     });
   }
 
@@ -85,6 +104,18 @@
  
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function getSavedProjects() {
+    try {
+      var raw = localStorage.getItem(PROJECTS_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function setSavedProjects(list) {
+    try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(list || [])); } catch (e) {}
   }
 
   function switchTab(tabId) {
@@ -444,7 +475,7 @@
         html:
           '<div style="font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px">' +
             '<div><b>Назначение:</b> сборка геометрии здания и расчёт площадей ограждающих конструкций.</div>' +
-            '<div><b>Интерфейс:</b><br>• <b>Синие карточки</b> (Крыша, Форма дома, Пол) — обязательные элементы.<br>• <b>Серые слоты (+ Добавить)</b> — 2-й этаж/мансарда, остекление, двери, подвал и пристрои (с выбором типа: гараж, веранда, теплица). Удаляются крестиком <b>✕</b>.</div>' +
+            '<div><b>Интерфейс:</b><br>• <b>Синие карточки:</b> <b>Крыша</b> (тип и площадь кровли), <b>1-й этаж</b> (форма дома, высота и периметр стен), <b>Пол</b> (площадь основания 1-го этажа).<br>• <b>Серые слоты (+ Добавить):</b> 2-й этаж/мансарда, консоль/балкон/лоджия, остекление, двери, подвал и пристрои (гараж, веранда, теплица). Удаляются крестиком <b>✕</b>.</div>' +
             '<div><b>Данные:</b> авторасчёт периметра по форме дома, площадей стен нетто (за вычетом проёмов), кровли и отапливаемой площади.</div>' +
           '</div>'
       },
@@ -453,7 +484,7 @@
         html:
           '<div style="font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px">' +
             '<div><b>Назначение:</b> настройка материалов стен, перекрытий, остекления и проверка тепловой защиты по <b>СП 50.13330</b>.</div>' +
-            '<div><b>Интерфейс:</b><br>• <b>Тепловизор карточек:</b> зелёный цвет — сопротивление <b>R</b> выше нормы для выбранного города; оранжевый/красный — ниже нормы.<br>• Для теплицы и зимнего сада выбирается отдельный тип остекления / поликарбоната.</div>' +
+            '<div><b>Интерфейс:</b><br>• <b>Тепловизор карточек:</b> зелёный цвет — сопротивление <b>R</b> в норме; синий — ниже нормы; красный — избыточное утепление.</div>' +
             '<div><b>Данные:</b> сопротивление теплопередаче <b>R (м²·°С/Вт)</b>, общие теплопотери оболочки (кВт) в холодную пятидневку и разбивка потерь по 4 контурам.</div>' +
           '</div>'
       },
@@ -461,18 +492,27 @@
         title: 'Справка: 3. Симулятор котельной',
         html:
           '<div style="font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px">' +
-            '<div><b>Назначение:</b> подбор котлов и проверка теплового баланса дома при любой уличной температуре.</div>' +
-            '<div><b>Интерфейс:</b><br>• <b>Слева (Потребители):</b> вентиляция, ГВС, баня, бассейн — регулируются слайдерами.<br>• <b>Справа (Источники):</b> газовые, электрические, твердотопливные котлы и геоконтур.<br>• <b>Нижние шкалы:</b> уличный градусник можно крутить пальцем; правый показывает температуру в доме и зону модуляции.</div>' +
+            '<div><b>Назначение:</b> подбор котлов (1- и 2-контурных) и проверка теплового баланса дома при любой уличной температуре.</div>' +
+            '<div><b>Интерфейс:</b><br>• <b>Слева (Потребители):</b> вентиляция с рекуперацией, ГВС, баня, бассейн, догрев пристроев и лоджии.<br>• <b>Справа (Источники):</b> газовые (вкл. 2-контурные с 3-ходовым клапаном), электрические, твердотопливные котлы и геоконтур.</div>' +
             '<div><b>Данные:</b> затраты на нагрев приточного воздуха (<b>СП 60.13330</b>), загрузка котельной в % и равновесная температура в доме при дефиците мощности.</div>' +
           '</div>'
-      },
+	  },     
       '4': {
-        title: 'Справка: 4. Расчётный лист и PDF',
+        title: 'Справка: 4. Отопительные приборы',
+        html:
+          '<div style="font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px">' +
+            '<div><b>Назначение:</b> подбор тёплых полов, радиаторов и конвекторов для компенсации теплопотерь каждого этажа и отапливаемого пристроя.</div>' +
+            '<div><b>Откуда берётся требуемая мощность (кВт):</b> это сумма теплопотерь ограждающих конструкций (со 2-й вкладки) и затрат на нагрев вентиляции с инфильтрацией (с 3-й вкладки), распределённая по отапливаемым зонам.</div>' +
+            '<div><b>Интерфейс:</b><br>• Нажмите на карточку этажа, чтобы выбрать до 3 типов приборов.<br>• <b>Цвет карточки:</b> синий — недогрев, зелёный — баланс (95–125%), красный — избыток мощности.<br>• Кнопка внизу переключает температурный график котла (<b>75/65°</b>, <b>55/45°</b>, <b>40/30°</b>).</div>' +
+          '</div>'
+      },
+
+      '5': {
+        title: 'Справка: 5. Расчётный лист и PDF',
         html:
           '<div style="font-size:13px;line-height:1.5;display:flex;flex-direction:column;gap:8px">' +
             '<div><b>Назначение:</b> сводный инженерный отчёт, оценка затрат на отопление и выгрузка в PDF.</div>' +
-            '<div><b>Интерфейс:</b><br>• <b>💾 Сохранить:</b> сохраняет проект в память устройства.<br>• <b>🖨️ PDF:</b> формирует официальный 2-страничный документ А4 с формулами, ссылками на СП и подписями.<br>• <b>✏️ Тарифы:</b> настройка стоимости энергоносителей.</div>' +
-            '<div><b>Данные:</b> расчёт по 3 режимам, рекомендуемый котёл с запасом +15% (<b>СП 402.1325800</b>), удельные теплопотери (Вт/м²) и сезонный расход топлива.</div>' +
+            '<div><b>Интерфейс:</b><br>• <b>QR-код:</b> разворачивает QR-код и прямую ссылку на весь экран.<br>• <b>💾:</b> сохраняет или загружает расчёты в памяти устройства.<br>• <b>🖨️ PDF:</b> формирует 2-страничный документ А4 со спецификацией приборов, формулами и подписями.<br>• <b>✏️ Тарифы:</b> настройка стоимости энергоносителей.</div>' +
           '</div>'
       }
     };
@@ -481,12 +521,12 @@
       b.querySelector('#help-ok').onclick = closeModal;
     }, true);
   }
-  
+
   function openSlotModal(slot) {
     var geom = window.WarmEngine.calcGeometry(state);
     var forms = window.DLC_HOUSES || [];
 
-    if (slot === 'core') {
+       if (slot === 'core') {
       var formOpts = forms.map(function (f) {
         return '<option value="' + f.id + '" ' + (state.house.formId === f.id ? 'selected' : '') + '>' + f.name + ' (' + f.desc + ')</option>';
       }).join('');
@@ -495,15 +535,14 @@
       openModal('Карточка: 1-й этаж',
         '<div class="form-group"><label class="form-label">Конфигурация (форма) 1-го этажа</label><select id="inp-form" class="form-select">' + formOpts + '</select></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-          '<div class="form-group"><label class="form-label">Площадь (м²)</label><input type="number" id="inp-area" class="form-input" value="' + state.house.area + '"></div>' +
           '<div class="form-group"><label class="form-label">Высота стен (м)</label><input type="number" step="0.1" id="inp-h" class="form-input" value="' + state.house.height + '"></div>' +
+          '<div class="form-group"><label class="form-label">Периметр стен (м) <small id="perim-mode-lbl" style="color:var(--primary)">' + (state.house.manualPerimeter > 0 ? '· вручную' : '· авто') + '</small></label>' +
+            '<input type="number" step="0.1" id="inp-perim" class="form-input" value="' + initPerim + '"></div>' +
         '</div>' +
-        '<div class="form-group"><label class="form-label">Периметр наружных стен (м) <small id="perim-mode-lbl" style="color:var(--primary)">' + (state.house.manualPerimeter > 0 ? '· задан вручную' : '· авторасчёт') + '</small></label>' +
-          '<input type="number" step="0.1" id="inp-perim" class="form-input" value="' + initPerim + '"></div>' +
+        '<div style="font-size:12px;color:var(--text-muted)">Площадь основания (<b>' + geom.area1 + ' м²</b>) задаётся в карточке «Пол».</div>' +
         '<button type="button" id="save-core" class="btn btn-primary btn-block">Сохранить</button>',
         function (b) {
           var formEl = b.querySelector('#inp-form');
-          var areaEl = b.querySelector('#inp-area');
           var perimEl = b.querySelector('#inp-perim');
           var modeLbl = b.querySelector('#perim-mode-lbl');
           var isManual = state.house.manualPerimeter > 0;
@@ -511,17 +550,15 @@
           var recalcAutoPerim = function () {
             if (isManual) return;
             var fObj = forms.find(function (x) { return x.id === formEl.value; }) || { perimMult: 4.0 };
-            var aVal = Math.max(15, Number(areaEl.value) || 100);
+            var aVal = Math.max(15, Number(state.house.area) || 100);
             perimEl.value = +(Math.sqrt(aVal) * (fObj.perimMult || 4.0)).toFixed(1);
           };
 
-          formEl.onchange = function () { isManual = false; modeLbl.textContent = '· авторасчёт'; recalcAutoPerim(); };
-          areaEl.oninput = function () { if (!isManual) recalcAutoPerim(); };
-          perimEl.oninput = function () { isManual = true; modeLbl.textContent = '· задан вручную'; };
+          formEl.onchange = function () { isManual = false; modeLbl.textContent = '· авто'; recalcAutoPerim(); };
+          perimEl.oninput = function () { isManual = true; modeLbl.textContent = '· вручную'; };
 
           b.querySelector('#save-core').onclick = function () {
             state.house.formId = formEl.value;
-            state.house.area = Math.max(15, Number(areaEl.value) || 100);
             state.house.height = Math.max(2, Number(b.querySelector('#inp-h').value) || 2.8);
             var fObj = forms.find(function (x) { return x.id === formEl.value; }) || { perimMult: 4.0 };
             var autoP = +(Math.sqrt(state.house.area) * (fObj.perimMult || 4.0)).toFixed(1);
@@ -531,6 +568,7 @@
           };
         }
       );
+
         } else if (slot === 'roof') {
       openModal('Карточка: Крыша',
         '<div class="form-group"><label class="form-label">Тип крыши</label>' +
@@ -554,52 +592,129 @@
         }
       );
 
-    } else if (slot === 'floor') {
-      openModal('Карточка: Пол',
-        '<div style="font-size:13px">Площадь пола 1-го этажа: <b>' + geom.floorArea + ' м²</b><br>' +
-        'Основание: <b>' + (state.cards.socle ? ('Над подвалом ' + geom.socleJoint.contactArea + ' м² + по грунту ' + geom.socleJoint.floorGroundArea + ' м²') : 'По грунту') + '</b><br>' +
-        '<small style="color:var(--text-muted)">Конструктив и пирог утепления пола настраиваются во 2-й вкладке «Теплоконтур».</small></div>' +
-        '<button type="button" id="ok-floor" class="btn btn-primary btn-block">Понятно</button>',
-        function (b) { b.querySelector('#ok-floor').onclick = closeModal; }, true
+        } else if (slot === 'floor') {
+      openModal('Карточка: Пол 1-го этажа',
+        '<div class="form-group"><label class="form-label">Площадь пола 1-го этажа (м²)</label>' +
+          '<input type="number" step="0.5" min="15" id="inp-farea" class="form-input" value="' + state.house.area + '"></div>' +
+        '<div style="font-size:12.5px;line-height:1.5;color:var(--text-muted);background:var(--bg-soft);padding:8px 10px;border-radius:10px;border:1px solid var(--border)">' +
+          'Основание: <b>' + (state.cards.socle ? ('Над подвалом ' + geom.socleJoint.contactArea + ' м² + по грунту ' + geom.socleJoint.floorGroundArea + ' м²') : 'По грунту') + '</b><br>' +
+          'Состав утепления пола настраивается во 2-й вкладке «Контур».' +
+        '</div>' +
+        '<button type="button" id="save-floor" class="btn btn-primary btn-block">Сохранить</button>',
+        function (b) {
+          b.querySelector('#save-floor').onclick = function () {
+            state.house.area = Math.max(15, Number(b.querySelector('#inp-farea').value) || 100);
+            saveState(); closeModal(); renderActiveTab();
+          };
+        }
       );
-    } else if (slot === 'overhang') {
+
+     } else if (slot === 'overhang') {
       if (!state.cards.upper || geom.overhangArea <= 0) {
         openModal('Карточка: Перекрытие (консоль)',
           '<div style="font-size:13px;line-height:1.5">Эта карточка автоматически активируется, когда <b>2-й этаж / Мансарда</b> выступает за контур 1-го этажа (площадь 2-го этажа больше 1-го или задан сдвиг в стыке).<br><br>' +
-          '<span style="color:var(--text-muted)">После появления консоли на 2-й вкладке «Теплоконтур» откроется индивидуальный 3-слойный пирог утепления этого перекрытия.</span></div>' +
+          '<span style="color:var(--text-muted)">После появления консоли здесь можно выбрать тип: тёплая консоль (эркер), лоджия или балкон.</span></div>' +
           '<button type="button" id="ok-over" class="btn btn-primary btn-block">Понятно</button>',
           function (b) { b.querySelector('#ok-over').onclick = closeModal; }, true
         );
       } else {
-        openUpperJointModal();
+        var curOverType = state.upper.overType || 'canopy';
+        var curOverHeated = curOverType === 'canopy' ? true : !!state.upper.overHeated;
+        var curSharedWall = geom.overhangSharedWall || 8;
+        var isCanopy = curOverType === 'canopy';
+
+        openModal('Карточка: Консоль / Балкон (' + geom.overhangArea + ' м²)',
+          '<div class="form-group"><label class="form-label">Тип конструкции</label>' +
+            '<select id="ov-type" class="form-select">' +
+              '<option value="canopy" ' + (curOverType === 'canopy' ? 'selected' : '') + '>Навес / Консоль (единый контур 2-го этажа)</option>' +
+              '<option value="loggia" ' + (curOverType === 'loggia' ? 'selected' : '') + '>Лоджия (стены 2-го этажа + коэф. остекления)</option>' +
+              '<option value="balcony" ' + (curOverType === 'balcony' ? 'selected' : '') + '>Балкон (остекление вместо крыши и стен)</option>' +
+            '</select></div>' +
+          '<div id="ov-canopy-note" style="display:' + (isCanopy ? 'block' : 'none') + ';font-size:12px;line-height:1.45;color:var(--text-muted);background:var(--bg-soft);padding:8px 10px;border-radius:10px;border:1px solid var(--border)">' +
+            'Консоль является частью единого тёплого объёма 2-го этажа (без внутренней перегородки). На 2-й вкладке настраивается утепление её нижней плиты перекрытия.' +
+          '</div>' +
+          '<div id="ov-extra-fields" style="display:' + (!isCanopy ? 'flex' : 'none') + ';flex-direction:column;gap:10px">' +
+            '<div class="form-group"><label class="form-label">Общая стена со 2-м этажом (м²)</label>' +
+              '<input type="number" step="0.5" min="0" id="ov-shared" class="form-input" value="' + curSharedWall + '"></div>' +
+            '<div class="form-group"><label class="form-label">Режим отопления</label>' +
+              '<select id="ov-heat" class="form-select">' +
+                '<option value="0" ' + (!curOverHeated ? 'selected' : '') + '>Неотапливаемый (буферная зона)</option>' +
+                '<option value="1" ' + (curOverHeated ? 'selected' : '') + '>Отапливаемый (входит в тепловой контур)</option>' +
+              '</select></div>' +
+          '</div>' +
+          '<button type="button" id="ov-save" class="btn btn-primary btn-block">Сохранить</button>',
+          function (b) {
+            var typeSel = b.querySelector('#ov-type');
+            var canopyNote = b.querySelector('#ov-canopy-note');
+            var extraFields = b.querySelector('#ov-extra-fields');
+            typeSel.onchange = function () {
+              var c = typeSel.value === 'canopy';
+              canopyNote.style.display = c ? 'block' : 'none';
+              extraFields.style.display = c ? 'none' : 'flex';
+            };
+            b.querySelector('#ov-save').onclick = function () {
+              var chosenType = typeSel.value;
+              state.upper.overType = chosenType;
+              if (chosenType === 'canopy') {
+                state.upper.overHeated = true;
+                state.upper.overSharedWallArea = 0;
+              } else {
+                state.upper.overSharedWallArea = Math.max(0, Number(b.querySelector('#ov-shared').value) || 0);
+                state.upper.overHeated = b.querySelector('#ov-heat').value === '1';
+              }
+              saveState(); closeModal(); renderActiveTab();
+            };
+          }
+        );
       }
-	  
-	      } else if (slot === 'socleOut') {
-      var annexAreaSum = (geom.annexLeft.enabled ? geom.annexLeft.area : 0) + (geom.annexRight.enabled ? geom.annexRight.area : 0);
+
+
+
+	          } else if (slot === 'socleOut' || slot === 'socleOut2') {
+      var isFirstOut = slot === 'socleOut';
+      var outIdx = isFirstOut ? '1' : '2';
+      var linkedAnnex = isFirstOut ? geom.annexLeft : geom.annexRight;
       var socOutArea = geom.socleJoint ? geom.socleJoint.socleOutArea : 0;
-      if (annexAreaSum <= 0 && socOutArea <= 0) {
-        openModal('Карточка: Отмостка / Терраса',
-          '<div style="font-size:13px;line-height:1.5">Эта карточка автоматически активируется, когда добавлен <b>Пристрой</b> или <b>Подвал</b> выступает за контур 1-го этажа.<br><br>' +
-          '<span style="color:var(--text-muted)">Во 2-й вкладке «Теплоконтур» здесь настраивается 3-слойный пирог основания пола пристройки и перекрытия выступающего подвала.</span></div>' +
+
+      if (!linkedAnnex.enabled && socOutArea <= 0) {
+        openModal('Карточка: Отмостка / Терраса ' + outIdx,
+          '<div style="font-size:13px;line-height:1.5">Эта карточка автоматически активируется, когда добавлен <b>Пристрой ' + outIdx + '</b> или <b>Подвал</b> выступает за контур 1-го этажа.<br><br>' +
+          '<span style="color:var(--text-muted)">Площадь отмостки/террасы меняется в настройках <b>Пристроя ' + outIdx + '</b> (поле «Площадь пола») или при настройке выступа подвала.</span></div>' +
           '<button type="button" id="ok-socout" class="btn btn-primary btn-block">Понятно</button>',
           function (b) { b.querySelector('#ok-socout').onclick = closeModal; }, true
         );
-      } else if (socOutArea > 0) {
-        openSocleJointModal();
       } else {
-        openModal('Карточка: Отмостка / Терраса',
-          '<div style="font-size:13px;line-height:1.5">Площадь основания пристроев: <b>' + annexAreaSum + ' м²</b>.<br><br>' +
-          '<span style="color:var(--text-muted)">Пирог утепления этого перекрытия настраивается во 2-й вкладке «Теплоконтур» и напрямую влияет на теплопотери пристройки и мощность её радиатора.</span></div>' +
+        var infoLines = '';
+        if (linkedAnnex.enabled) {
+          infoLines += '• Площадь основания под <b>«' + linkedAnnex.name + '»</b>: <b>' + linkedAnnex.area + ' м²</b><br>';
+        }
+        if (socOutArea > 0) {
+          infoLines += '• Площадь выступа подвала наружу: <b>' + socOutArea + ' м²</b><br>';
+        }
+        openModal('Карточка: Отмостка / Терраса ' + outIdx,
+          '<div style="font-size:13px;line-height:1.55">' +
+            infoLines + '<br>' +
+            '<span style="color:var(--text-muted)"><b>Подсказка:</b> площадь пола отмостки задаётся в карточке <b>Пристроя ' + outIdx + '</b> (если он добавлен) либо определяется площадью выступающего подвала. Утепление настраивается во 2-й вкладке «Контур».</span>' +
+          '</div>' +
+          (socOutArea > 0 ? '<button type="button" id="btn-socout-joint" class="btn btn-outline btn-block">📐 Настроить стык выступа подвала</button>' : '') +
           '<button type="button" id="ok-socout" class="btn btn-primary btn-block">Понятно</button>',
-          function (b) { b.querySelector('#ok-socout').onclick = closeModal; }, true
+          function (b) {
+            var jBtn = b.querySelector('#btn-socout-joint');
+            if (jBtn) jBtn.onclick = function () { openSocleJointModal(function () { openSlotModal(slot); }); };
+            b.querySelector('#ok-socout').onclick = closeModal;
+          }, true
         );
       }
-     } else if (slot === 'upper') {
+
+	  
+           } else if (slot === 'upper') {
       var curUpFormId = state.upper.formId || state.house.formId || 'square';
       var upFormOpts = forms.map(function (f) {
         return '<option value="' + f.id + '" ' + (curUpFormId === f.id ? 'selected' : '') + '>' + f.name + ' (' + f.desc + ')</option>';
       }).join('');
       var isMans = state.upper.type === 'mansard';
+      var upContactPreview = state.cards.upper ? geom.upperJoint.contactArea : Math.min(geom.area1, state.upper.area || geom.area1);
+      var hasOvNote = state.cards.upper && geom.overhangArea > 0;
 
       openModal('Карточка: 2-й этаж / Мансарда',
         '<div class="form-group"><label class="form-label">Тип надстройки</label>' +
@@ -610,29 +725,55 @@
         '<div class="form-group"><label class="form-label">Конфигурация (форма) 2-го этажа</label>' +
           '<select id="inp-uform" class="form-select">' + upFormOpts + '</select></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-          '<div class="form-group"><label class="form-label">Площадь (м²)</label><input type="number" id="inp-uarea" class="form-input" value="' + (state.upper.area || state.house.area) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Общая площадь (м²)</label><input type="number" id="inp-uarea" class="form-input" value="' + (state.upper.area || state.house.area) + '"></div>' +
           '<div id="uh-wrap" class="form-group" style="display:' + (isMans ? 'none' : 'flex') + '"><label class="form-label">Высота стен (м)</label><input type="number" step="0.1" id="inp-uh" class="form-input" value="' + (state.upper.height || 2.7) + '"></div>' +
         '</div>' +
-        (state.cards.upper ? '<button type="button" id="btn-u-joint" class="btn btn-outline btn-block">📐 Стык с 1-м этажом и пристроем (примыкание: ' + geom.upperJoint.contactArea + ' м²)</button>' : '') +
+        (hasOvNote
+          ? '<div style="margin-top:-4px">' +
+              '<a href="#" id="up-ov-why-link" style="font-size:12px;color:var(--primary);text-decoration:underline;font-weight:600">Почему на карточке указано ' + geom.upperCoreArea + ' м²?</a>' +
+              '<div id="up-ov-why-box" style="display:none;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);font-size:12px;line-height:1.45;color:var(--text-main)">' +
+                'Из общей площади 2-го этажа (<b>' + geom.upperArea + ' м²</b>) вычтена площадь выступающей консоли/балкона (<b>' + geom.overhangArea + ' м²</b>), чтобы не задваивать площадь с карточкой консоли.' +
+              '</div>' +
+            '</div>'
+          : '') +
+        '<button type="button" id="btn-u-joint" class="btn btn-outline btn-block">📐 Стык с 1-м этажом и пристроем (примыкание: ' + upContactPreview + ' м²)</button>' +
         '<button type="button" id="save-up" class="btn btn-primary btn-block">Сохранить карточку</button>',
         function (b) {
           var uTypeEl = b.querySelector('#inp-utype');
           var uhWrap = b.querySelector('#uh-wrap');
           uTypeEl.onchange = function () { uhWrap.style.display = uTypeEl.value === 'mansard' ? 'none' : 'flex'; };
 
-          var jBtn = b.querySelector('#btn-u-joint');
-          if (jBtn) jBtn.onclick = function () { openUpperJointModal(function () { openSlotModal('upper'); }); };
+          var whyLink = b.querySelector('#up-ov-why-link');
+          var whyBox = b.querySelector('#up-ov-why-box');
+          if (whyLink && whyBox) {
+            whyLink.onclick = function (e) {
+              e.preventDefault();
+              whyBox.style.display = whyBox.style.display === 'none' ? 'block' : 'none';
+            };
+          }
 
-          b.querySelector('#save-up').onclick = function () {
+          var applyUpperFields = function () {
             state.cards.upper = true;
             state.upper.type = uTypeEl.value;
             state.upper.formId = b.querySelector('#inp-uform').value;
             state.upper.area = Math.max(10, Number(b.querySelector('#inp-uarea').value) || state.house.area);
             state.upper.height = Math.max(1.0, Number(b.querySelector('#inp-uh').value) || 2.7);
+          };
+
+          b.querySelector('#btn-u-joint').onclick = function () {
+            applyUpperFields();
+            saveState();
+            openUpperJointModal(function () { openSlotModal('upper'); });
+          };
+
+          b.querySelector('#save-up').onclick = function () {
+            applyUpperFields();
             saveState(); closeModal(); renderActiveTab();
           };
         }
       );
+
+
     } else if (slot === 'windows') {
       openModal('Карточка: Остекление',
         '<div class="form-group"><label class="form-label">Общая площадь остекления (м²)</label>' +
@@ -671,25 +812,36 @@
           };
         }
       );
-    } else if (slot === 'socle') {
+        } else if (slot === 'socle') {
+      var socContactPreview = state.cards.socle ? geom.socleJoint.contactArea : Math.min(geom.area1, state.socle.area || geom.area1);
+
       openModal('Карточка: Подвал / Цоколь',
         '<div class="form-group"><label class="form-label">Режим подвала</label>' +
           '<select id="inp-sh" class="form-select"><option value="0" ' + (!state.socle.heated ? 'selected' : '') + '>Неотапливаемый</option><option value="1" ' + (state.socle.heated ? 'selected' : '') + '>Отапливаемый</option></select></div>' +
         '<div class="form-group"><label class="form-label">Площадь подвала (м²)</label><input type="number" id="inp-sa" class="form-input" value="' + (state.socle.area || state.house.area) + '"></div>' +
-        (state.cards.socle ? '<button type="button" id="btn-s-joint" class="btn btn-outline btn-block">📐 Стык с 1-м этажом и пристроем (примыкание: ' + geom.socleJoint.contactArea + ' м²)</button>' : '') +
+        '<button type="button" id="btn-s-joint" class="btn btn-outline btn-block">📐 Стык с 1-м этажом и пристроем (примыкание: ' + socContactPreview + ' м²)</button>' +
         '<button type="button" id="save-s" class="btn btn-primary btn-block">Сохранить карточку</button>',
         function (b) {
-          var jBtn = b.querySelector('#btn-s-joint');
-          if (jBtn) jBtn.onclick = function () { openSocleJointModal(function () { openSlotModal('socle'); }); };
+          var applySocleFields = function () {
+            state.cards.socle = true;
+            state.socle.heated = b.querySelector('#inp-sh').value === '1';
+            state.socle.area = Math.max(10, Number(b.querySelector('#inp-sa').value) || state.house.area);
+          };
+
+          b.querySelector('#btn-s-joint').onclick = function () {
+            applySocleFields();
+            saveState();
+            openSocleJointModal(function () { openSlotModal('socle'); });
+          };
 
           b.querySelector('#save-s').onclick = function () {
-            state.cards.socle = true; state.socle.heated = b.querySelector('#inp-sh').value === '1';
-            state.socle.area = Math.max(10, Number(b.querySelector('#inp-sa').value) || state.house.area);
+            applySocleFields();
             saveState(); closeModal(); renderActiveTab();
           };
         }
       );
-    } else if (slot === 'annexLeft' || slot === 'annexRight') {
+
+       } else if (slot === 'annexLeft' || slot === 'annexRight') {
       var isLeft = slot === 'annexLeft';
       var obj = isLeft ? state.annexLeft : state.annexRight;
       var aTypes = window.DLC_ANNEX_TYPES || [];
@@ -697,6 +849,10 @@
       var typeOpts = aTypes.map(function (t) {
         return '<option value="' + t.id + '" ' + (curTypeId === t.id ? 'selected' : '') + '>' + t.name + ' (k=' + t.mult + ')</option>';
       }).join('');
+      var initArea = obj.area || 24;
+      var initH = obj.height || 2.6;
+      var autoP = +(3 * Math.sqrt(initArea)).toFixed(1);
+      var initP = (Number(obj.manualPerimeter) > 0) ? obj.manualPerimeter : autoP;
 
       openModal('Карточка: ' + (isLeft ? 'Пристрой 1' : 'Пристрой 2'),
         '<div class="form-group"><label class="form-label">Тип пристройки (поправка на ворота / остекление)</label>' +
@@ -707,7 +863,11 @@
         '<div class="form-group"><label class="form-label">Название на карточке</label>' +
           '<input type="text" id="inp-aname" class="form-input" value="' + (obj.name || 'Гараж') + '"></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-          '<div class="form-group"><label class="form-label">Площадь (м²)</label><input type="number" id="inp-aarea" class="form-input" value="' + (obj.area || 24) + '"></div>' +
+          '<div class="form-group"><label class="form-label">Площадь пола (м²)</label><input type="number" id="inp-aarea" class="form-input" value="' + initArea + '"></div>' +
+          '<div class="form-group"><label class="form-label">Высота стен (м)</label><input type="number" step="0.1" id="inp-ah" class="form-input" value="' + initH + '"></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+          '<div class="form-group"><label class="form-label">Периметр стен (м) <small id="aperim-lbl" style="color:var(--primary)">' + (obj.manualPerimeter > 0 ? '· вручную' : '· авто') + '</small></label><input type="number" step="0.1" id="inp-aperim" class="form-input" value="' + initP + '"></div>' +
           '<div class="form-group"><label class="form-label">Общая стена с домом (м²)</label><input type="number" id="inp-ashared" class="form-input" value="' + (obj.sharedWallArea || 12) + '"></div>' +
         '</div>' +
         '<div class="form-group"><label class="form-label">Режим отопления</label>' +
@@ -720,16 +880,35 @@
           var typeEl = b.querySelector('#inp-atype');
           var nameEl = b.querySelector('#inp-aname');
           var multWrap = b.querySelector('#custom-mult-wrap');
+          var areaEl = b.querySelector('#inp-aarea');
+          var perimEl = b.querySelector('#inp-aperim');
+          var pLbl = b.querySelector('#aperim-lbl');
+          var isManP = Number(obj.manualPerimeter) > 0;
+
+          areaEl.oninput = function () {
+            if (!isManP) {
+              var a = Math.max(4, Number(areaEl.value) || 24);
+              perimEl.value = +(3 * Math.sqrt(a)).toFixed(1);
+            }
+          };
+          perimEl.oninput = function () {
+            isManP = true;
+            pLbl.textContent = '· вручную';
+          };
           typeEl.onchange = function () {
             var found = aTypes.find(function (x) { return x.id === typeEl.value; });
             multWrap.style.display = typeEl.value === 'custom' ? 'flex' : 'none';
-            if (found && typeEl.value !== 'custom') nameEl.value = found.name.split(' (')[0];
+            if (found && typeEl.value !== 'custom') nameEl.value = found.name.split(' (');
           };
           b.querySelector('#save-annex').onclick = function () {
             state.cards[slot] = true; obj.enabled = true; obj.typeId = typeEl.value;
             obj.customMult = Math.max(0.5, Number(b.querySelector('#inp-amult').value) || 1.2);
             obj.name = nameEl.value.trim() || 'Пристрой';
-            obj.area = Math.max(4, Number(b.querySelector('#inp-aarea').value) || 24);
+            obj.area = Math.max(4, Number(areaEl.value) || 24);
+            obj.height = Math.max(1.8, Number(b.querySelector('#inp-ah').value) || 2.6);
+            var autoNow = +(3 * Math.sqrt(obj.area)).toFixed(1);
+            var entP = Number(perimEl.value) || 0;
+            obj.manualPerimeter = (entP > 0 && Math.abs(entP - autoNow) > 0.15) ? entP : 0;
             obj.sharedWallArea = Math.max(0, Number(b.querySelector('#inp-ashared').value) || 12);
             obj.heated = b.querySelector('#inp-aheat').value === '1';
             saveState(); closeModal(); renderActiveTab();
@@ -737,6 +916,7 @@
         }
       );
     }
+
   }
 
   function openTab2ZoneModal(zone) {
@@ -749,9 +929,9 @@
       roof: 'Пирог крыши / мансарды',
       floor: 'Пирог пола 1-го этажа',
       overhang: 'Пирог: Консоль / Балкон',
-      socleOut: 'Пирог: Отмостка / Терраса'
+      socleOut: 'Пирог: Отмостка / Терраса 1',
+      socleOut2: 'Пирог: Отмостка / Терраса 2'
     };
-
 
     if (pieZones[zone]) {
       if (zone === 'upper' && state.upper.type === 'mansard') { openTab2ZoneModal('roof'); return; }
@@ -783,7 +963,13 @@
         }
       }
       var pieKey = zone === 'upper' ? 'upperWall' : zone;
-      renderPieEditor(pieKey, pieZones[zone]);
+      var modalTitle = pieZones[zone];
+      if (zone === 'overhang') {
+        var ovT = (state.upper && state.upper.overType) || 'canopy';
+        if (ovT === 'balcony') modalTitle = 'Балкон: остекление и перекрытие';
+        else if (ovT === 'loggia') modalTitle = 'Лоджия: пирог перекрытия';
+      }
+      renderPieEditor(pieKey, modalTitle);
       return;
     }
 
@@ -807,6 +993,147 @@
     });
   }
 
+  function openEmitterZoneModal(zoneKey) {
+    if (!state.emitters) {
+      state.emitters = { scheduleId: '75_65', zones: { core: [], upper: [], socle: [], annexLeft: [], annexRight: [] } };
+    }
+    if (!Array.isArray(state.emitters.zones[zoneKey])) {
+      state.emitters.zones[zoneKey] = [];
+    }
+
+    var report = window.WarmEngine.calcFullReport(state);
+    var tOut = report.city.t5;
+    var bal = window.WarmEngine.calcEmittersBalance(state, tOut);
+    var geom = report.modes.cold.data.env.geometry;
+    var dlc = window.DLC_EMITTERS || { SCHEDULES: [], ITEMS: [] };
+    var sched = bal.schedule;
+
+    var zoneTitles = {
+      core: 'Приборы: 1-й этаж',
+      upper: 'Приборы: ' + (state.upper.type === 'mansard' ? 'Мансарда' : '2-й этаж'),
+      socle: 'Приборы: Отапливаемый подвал',
+      annexLeft: 'Приборы: ' + (state.annexLeft.name || 'Пристрой 1'),
+      annexRight: 'Приборы: ' + (state.annexRight.name || 'Пристрой 2')
+    };
+    var zoneAreas = {
+      core: geom.area1,
+      upper: geom.upperArea,
+      socle: geom.socleArea,
+      annexLeft: geom.annexLeft.area,
+      annexRight: geom.annexRight.area
+    };
+
+    var demKw = bal.demands[zoneKey] || 0;
+    var covKw = bal.byZone[zoneKey] || 0;
+    var pct = demKw > 0 ? Math.round((covKw / demKw) * 100) : 100;
+    var maxZoneArea = Math.max(10, Math.round(zoneAreas[zoneKey] || 100));
+    var slots = state.emitters.zones[zoneKey];
+
+    var slotsHtml = '';
+    for (var idx = 0; idx < 3; idx++) {
+      var sl = slots[idx] || { itemId: '', qty: 0 };
+      var curItem = dlc.ITEMS.find(function (x) { return x.id === sl.itemId; }) || null;
+
+      var opts = '<option value="">— Пустой слот прибора —</option>' + dlc.ITEMS.map(function (it) {
+        return '<option value="' + it.id + '" ' + (sl.itemId === it.id ? 'selected' : '') + '>' + it.name + '</option>';
+      }).join('');
+
+      var ctrlHtml = '';
+      if (curItem) {
+        var maxQ = curItem.maxByArea ? maxZoneArea : curItem.maxQty;
+        var qty = Math.max(0, Math.min(maxQ, Number(sl.qty) || 0));
+        var mult = curItem.type === 'floor' ? sched.floorMult : (curItem.id === 'conv_ceil_ir' ? 1.0 : sched.radMult);
+        var slotKw = +((curItem.baseW * qty * mult) / 1000).toFixed(2);
+
+        ctrlHtml =
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12px">' +
+            '<span>Количество: <b id="em-q-lbl-' + idx + '">' + qty + ' ' + curItem.unit + '</b>' + (curItem.maxByArea ? (' (из ' + maxZoneArea + ' м²)') : '') + '</span>' +
+            '<b id="em-kw-lbl-' + idx + '" style="color:var(--primary)">+' + slotKw + ' кВт</b>' +
+          '</div>' +
+          '<input type="range" data-em-qty="' + idx + '" min="0" max="' + maxQ + '" step="' + curItem.step + '" value="' + qty + '">';
+      }
+
+      slotsHtml +=
+        '<div class="form-group" style="padding:8px 10px;border:1px solid var(--border);border-radius:12px;background:var(--bg-soft)">' +
+          '<label class="form-label">Прибор ' + (idx + 1) + '</label>' +
+          '<div style="display:flex;gap:6px">' +
+            '<select class="form-select" data-em-sel="' + idx + '">' + opts + '</select>' +
+            (curItem ? '<button type="button" class="btn btn-danger" data-em-del="' + idx + '">✕</button>' : '') +
+          '</div>' +
+          ctrlHtml +
+        '</div>';
+    }
+
+    openModal(zoneTitles[zoneKey] || 'Отопительные приборы',
+      '<div class="pie-r-summary" id="em-modal-summary">Покрыто: <strong>' + covKw + ' / ' + demKw + ' кВт</strong> (' + pct + '% · график ' + sched.name + ')</div>' +
+      slotsHtml +
+      '<button type="button" id="btn-em-done" class="btn btn-primary btn-block">Готово</button>',
+      function (b) {
+        b.querySelectorAll('[data-em-sel]').forEach(function (sel) {
+          sel.onchange = function () {
+            var i = Number(sel.getAttribute('data-em-sel'));
+            var newId = sel.value;
+            if (!newId) {
+              state.emitters.zones[zoneKey][i] = { itemId: '', qty: 0 };
+            } else {
+              var found = dlc.ITEMS.find(function (x) { return x.id === newId; });
+              var defQ = found ? (found.maxByArea ? Math.round(maxZoneArea * 0.7) : found.defQty) : 1;
+              state.emitters.zones[zoneKey][i] = { itemId: newId, qty: defQ };
+            }
+            saveState();
+            renderActiveTab();
+            openEmitterZoneModal(zoneKey);
+          };
+        });
+
+        b.querySelectorAll('[data-em-qty]').forEach(function (rng) {
+          var i = Number(rng.getAttribute('data-em-qty'));
+          rng.oninput = function () {
+            var slObj = state.emitters.zones[zoneKey][i];
+            if (!slObj) return;
+            var qNow = Number(rng.value) || 0;
+            slObj.qty = qNow;
+
+            var it = dlc.ITEMS.find(function (x) { return x.id === slObj.itemId; });
+            if (it) {
+              var mult = it.type === 'floor' ? sched.floorMult : (it.id === 'conv_ceil_ir' ? 1.0 : sched.radMult);
+              var sKw = +((it.baseW * qNow * mult) / 1000).toFixed(2);
+              var qLbl = b.querySelector('#em-q-lbl-' + i);
+              var kwLbl = b.querySelector('#em-kw-lbl-' + i);
+              if (qLbl) qLbl.textContent = qNow + ' ' + it.unit;
+              if (kwLbl) kwLbl.textContent = '+' + sKw + ' кВт';
+            }
+
+            var updatedBal = window.WarmEngine.calcEmittersBalance(state, tOut);
+            var uCov = updatedBal.byZone[zoneKey] || 0;
+            var uPct = demKw > 0 ? Math.round((uCov / demKw) * 100) : 100;
+            var sumBox = b.querySelector('#em-modal-summary');
+            if (sumBox) {
+              sumBox.innerHTML = 'Покрыто: <strong>' + uCov + ' / ' + demKw + ' кВт</strong> (' + uPct + '% · график ' + sched.name + ')';
+            }
+          };
+
+          rng.onchange = function () {
+            saveState();
+            renderActiveTab();
+          };
+        });
+
+        b.querySelectorAll('[data-em-del]').forEach(function (btn) {
+          btn.onclick = function () {
+            var i = Number(btn.getAttribute('data-em-del'));
+            state.emitters.zones[zoneKey][i] = { itemId: '', qty: 0 };
+            saveState();
+            renderActiveTab();
+            openEmitterZoneModal(zoneKey);
+          };
+        });
+
+        b.querySelector('#btn-em-done').onclick = closeModal;
+      }
+    );
+  }
+
   function renderPieEditor(pieKey, title) {
     if (!Array.isArray(state.pie[pieKey])) {
       state.pie[pieKey] = pieKey === 'roof'
@@ -816,6 +1143,42 @@
     var layers = state.pie[pieKey];
     var db = window.DLC_MATERIALS;
     var customAll = state.customMaterials || [];
+
+    var balconyWinHtml = '';
+    var overWhyHtml = '';
+    if (pieKey === 'overhang') {
+      var ovType = (state.upper && state.upper.overType) || 'canopy';
+      var ovHeated = !!(state.upper && state.upper.overHeated);
+
+      if (ovType === 'balcony') {
+        var curOvWin = state.upper.overWindowId || state.pie.windowId;
+        var winList = (db.windows || []).concat(customAll.filter(function (m) { return m.targetField === 'windowId'; }));
+        var winOpts = winList.map(function (w) {
+          return '<option value="' + w.id + '" ' + (curOvWin === w.id ? 'selected' : '') + '>' + w.name + ' (R=' + w.r + ')</option>';
+        }).join('');
+        balconyWinHtml =
+          '<div class="form-group" style="padding:8px 10px;border-radius:12px;border:1.5px solid #93C5FD;background:#EFF6FF">' +
+            '<label class="form-label" style="color:var(--primary)">🪟 Остекление балкона (вместо крыши и стен)</label>' +
+            '<select id="pie-ov-win" class="form-select">' + winOpts + '</select>' +
+          '</div>';
+      }
+
+      var explainTxt = ovType === 'balcony'
+        ? (ovHeated
+            ? 'У отапливаемого балкона учитываются <b>два контура</b>: нижнее перекрытие (<b>R пол</b>, настраивается ниже) и стеклянное ограждение со стеклянной крышей (<b>R остекл.</b>).'
+            : 'Неотапливаемый застеклённый балкон работает как <b>тепловой буфер</b>: остекление (<b>R остекл.</b>) повышает приведённое сопротивление общей стены 2-го этажа.')
+        : (ovType === 'loggia'
+            ? 'У лоджии учитываются нижнее перекрытие (<b>R пол</b>) и стены 2-го этажа с понижающим коэффициентом за счёт площади окон (<b>R стен</b>, настраивается в карточке 2-го этажа).'
+            : 'У навеса / консоли учитываются нижнее перекрытие (<b>R пол</b>) и наружные стены по пирогу 2-го этажа (<b>R стен</b>, настраивается в карточке 2-го этажа).');
+
+      overWhyHtml =
+        '<div>' +
+          '<a href="#" id="pie-ov-why-link" style="font-size:12px;color:var(--primary);text-decoration:underline;font-weight:600">Почему на карточке указано два значения R?</a>' +
+          '<div id="pie-ov-why-box" style="display:none;margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bg-soft);border:1px solid var(--border);font-size:12px;line-height:1.45;color:var(--text-main)">' +
+            explainTxt +
+          '</div>' +
+        '</div>';
+    }
 
     var slotsHtml = '';
     for (var idx = 0; idx < 3; idx++) {
@@ -835,7 +1198,7 @@
           pool = (db.roofInsul || []).concat(customAll.filter(function (m) { return m.type === 'insul'; }));
         }
       } else {
-        var isFloorLike = (pieKey === 'floor' || pieKey === 'overhang' || pieKey === 'socleOut');
+        var isFloorLike = (pieKey === 'floor' || pieKey === 'overhang' || pieKey === 'socleOut' || pieKey === 'socleOut2');
         var corePool = isFloorLike ? (db.floorCore || []) : (db.wallCore || []);
         var insulPool = isFloorLike ? (db.floorInsul || []) : (db.insulation || []);
         var cores = corePool.concat(customAll.filter(function (m) { return m.type === 'core'; }));
@@ -855,10 +1218,27 @@
         (canClear ? '<button type="button" class="btn btn-danger" data-clear-layer="' + idx + '">✕</button>' : '') + '</div></div>';
     }
 
-    openModal(title, window.RenderUI.buildPieVisualizerHtml(layers, customAll) + slotsHtml +
+    openModal(title, balconyWinHtml + window.RenderUI.buildPieVisualizerHtml(layers, customAll) + overWhyHtml + slotsHtml +
       '<button type="button" class="btn btn-outline btn-block" id="btn-new-wmat">+ Новый материал</button>' +
       '<button type="button" class="btn btn-primary btn-block" id="btn-done-pie">Готово</button>',
       function (b) {
+        var ovWinSel = b.querySelector('#pie-ov-win');
+        if (ovWinSel) {
+          ovWinSel.onchange = function () {
+            state.upper.overWindowId = ovWinSel.value;
+            saveState();
+            renderPieEditor(pieKey, title);
+            renderActiveTab();
+          };
+        }
+        var whyLink = b.querySelector('#pie-ov-why-link');
+        var whyBox = b.querySelector('#pie-ov-why-box');
+        if (whyLink && whyBox) {
+          whyLink.onclick = function (e) {
+            e.preventDefault();
+            whyBox.style.display = whyBox.style.display === 'none' ? 'block' : 'none';
+          };
+        }
         b.querySelectorAll('[data-layer-idx]').forEach(function (s) {
           s.onchange = function () { state.pie[pieKey][Number(s.getAttribute('data-layer-idx'))] = s.value; saveState(); renderPieEditor(pieKey, title); renderActiveTab(); };
         });
@@ -1011,6 +1391,61 @@
       }
     );
   }
+ 
+  function openOverhangRadiatorModal() {
+    var radId = 'rad_overhang';
+    var g = window.WarmEngine.calcGeometry(state);
+    var overType = (state.upper && state.upper.overType) || 'canopy';
+    var overHeated = !!(state.upper && state.upper.overHeated);
+    if (!state.cards.upper || g.overhangArea <= 0 || overHeated) return;
+
+    var tOut = Number(state.boiler.outdoorTemp) || -20;
+    var targetIn = Number(state.boiler.targetIndoorTemp) || 23;
+    var curTemp = Number(state.boiler.consumerValues[radId]);
+    if (isNaN(curTemp)) curTemp = 10;
+
+    var env = window.WarmEngine.calcHeatLossAtTemp(state, targetIn, tOut);
+    var r = env.rValues;
+    var info = window.WarmEngine.getOverhangRadiatorInfo(state, targetIn, tOut);
+    var ovName = overType === 'balcony' ? 'Балкон' : 'Лоджия';
+    var rWallShow = overType === 'balcony' ? ('R остекл. = ' + (r.overWin || r.window)) : ('R стен = ' + (r.loggia || r.upperWall));
+
+    openModal('Радиатор: ' + ovName,
+      '<div class="pie-r-summary">Теплосъём радиатора (при t<sub>нар</sub>=' + tOut + '°): <strong id="ovrad-kw-lbl">' + info.kw + ' кВт</strong></div>' +
+      '<div style="font-size:12px;line-height:1.5;color:var(--text-muted);background:var(--bg-soft);padding:8px 10px;border-radius:10px;border:1px solid var(--border)">' +
+        'Параметры зоны (<b>' + g.overhangArea + ' м²</b>):<br>' +
+        '• Ограждение: <b>' + rWallShow + '</b> · Перекрытие: <b>R = ' + (r.overhang || r.floor) + '</b><br>' +
+        '• Теплоприток от 2-го этажа через общую стену: <b id="ovrad-house-lbl">' + Math.round(info.heatFromHouseW) + ' Вт</b>' +
+      '</div>' +
+      '<div class="form-group">' +
+        '<div style="display:flex;justify-content:space-between">' +
+          '<label class="form-label">Расчётная температура (' + ovName.toLowerCase() + ')</label>' +
+          '<b id="ovrad-temp-lbl" style="font-size:13px;color:var(--primary)">' + (curTemp <= 0 ? 'Выкл (0 °C)' : ('+' + curTemp + ' °C')) + '</b>' +
+        '</div>' +
+        '<input type="range" id="ovrad-rng" min="0" max="22" step="1" value="' + curTemp + '">' +
+        '<div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--text-muted)"><span>0° (Выкл)</span><span>+5° (Антизамерз.)</span><span>+15°</span><span>+22°</span></div>' +
+      '</div>' +
+      '<button type="button" id="ovrad-ok" class="btn btn-primary btn-block">Готово</button>',
+      function (b) {
+        var rng = b.querySelector('#ovrad-rng');
+        var tLbl = b.querySelector('#ovrad-temp-lbl');
+        var kwLbl = b.querySelector('#ovrad-kw-lbl');
+        var hLbl = b.querySelector('#ovrad-house-lbl');
+
+        rng.oninput = function () {
+          var v = Number(rng.value) || 0;
+          state.boiler.consumerValues[radId] = v;
+          var updated = window.WarmEngine.getOverhangRadiatorInfo(state, targetIn, tOut);
+          tLbl.textContent = v <= 0 ? 'Выкл (0 °C)' : ('+' + v + ' °C');
+          kwLbl.textContent = updated.kw + ' кВт';
+          hLbl.textContent = Math.round(updated.heatFromHouseW) + ' Вт';
+          saveState();
+          renderActiveTab();
+        };
+        b.querySelector('#ovrad-ok').onclick = closeModal;
+      }
+    );
+  }
 
   function openAddBoilerModal(mode) {
     var isSrc = mode === 'src';
@@ -1034,12 +1469,24 @@
           });
         }
       });
+
+      var g = window.WarmEngine.calcGeometry(state);
+      var ovType = (state.upper && state.upper.overType) || 'canopy';
+      var ovHeated = !!(state.upper && state.upper.overHeated);
+      if (state.cards && state.cards.upper && g.overhangArea > 0 && !ovHeated && (ovType === 'loggia' || ovType === 'balcony') && !added['rad_overhang']) {
+        annexRads.push({
+          id: 'rad_overhang',
+          annexKey: 'overhang',
+          name: 'Радиатор: ' + (ovType === 'balcony' ? 'Балкон' : 'Лоджия'),
+          area: g.overhangArea
+        });
+      }
     }
 
     var radsHtml = annexRads.map(function (rItem) {
       return '<button type="button" class="iso-badge-btn consumer-border" data-add-rad="' + rItem.annexKey + '">' +
         window.RenderBoiler.getEquipSvg('radiator') +
-        '<span class="b-txt"><b>' + rItem.name + '</b><small style="color:#EA580C">Догрев пристройки (' + rItem.area + ' м²)</small></span>' +
+        '<span class="b-txt"><b>' + rItem.name + '</b><small style="color:#EA580C">Догрев зоны (' + rItem.area + ' м²)</small></span>' +
       '</button>';
     }).join('');
 
@@ -1048,15 +1495,15 @@
       items.map(function (it) {
         return '<button type="button" class="iso-badge-btn ' + (isSrc ? 'source-border' : 'consumer-border') + '" data-add-dlc="' + it.id + '">' +
           window.RenderBoiler.getEquipSvg(it.iconType || (isSrc ? 'gas' : 'boiler_gvs')) +
-          '<span class="b-txt"><b>' + it.name + '</b><small style="color:' + (isSrc ? '#16A34A' : '#EA580C') + '">' + (isSrc ? ('+' + it.powerKw + ' кВт') : it.unit) + '</small></span>' +
+          '<span class="b-txt"><b>' + it.name + '</b><small style="color:' + (isSrc ? '#16A34A' : '#EA580C') + '">' + (isSrc ? ('+' + it.powerKw + ' кВт' + (it.isDual ? ' · 3-ход. клапан' : '')) : it.unit) + '</small></span>' +
         '</button>';
       }).join('') + '</div>';
 
     var customForm = isSrc
-      ? '<div class="form-group"><label class="form-label">Название котла</label><input type="text" id="bs-n" class="form-input" placeholder="Напр: Пеллетный 25 кВт"></div>' +
+      ? '<div class="form-group"><label class="form-label">Название котла</label><input type="text" id="bs-n" class="form-input" placeholder="Напр: Двухконтурный 28 кВт"></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-          '<div class="form-group"><label class="form-label">Иконка</label><select id="bs-ico" class="form-select"><option value="gas">Газовый котёл</option><option value="electric">Электрический</option><option value="solid">Твердотопливный</option><option value="geo">Геоконтур</option></select></div>' +
-          '<div class="form-group"><label class="form-label">Мощность (кВт)</label><input type="number" id="bs-k" class="form-input" value="20"></div>' +
+          '<div class="form-group"><label class="form-label">Тип котла</label><select id="bs-ico" class="form-select"><option value="gas">Газовый 1-контурный</option><option value="gas_dual">Газовый 2-контурный</option><option value="electric">Электрический</option><option value="solid">Твердотопливный</option><option value="geo">Геоконтур</option></select></div>' +
+          '<div class="form-group"><label class="form-label">Мощность (кВт)</label><input type="number" id="bs-k" class="form-input" value="24"></div>' +
         '</div><button type="button" id="bs-ok" class="btn btn-primary btn-block">Добавить свой источник</button>'
       : '<div class="form-group"><label class="form-label">Название потребителя</label><input type="text" id="bc-n" class="form-input" placeholder="Напр: Теплица"></div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
@@ -1073,13 +1520,21 @@
         b.querySelectorAll('[data-add-rad]').forEach(function (btn) {
           btn.onclick = function () {
             var aKey = btn.getAttribute('data-add-rad');
-            var radId = 'rad_' + aKey;
             if (!state.boiler.addedCards) state.boiler.addedCards = {};
-            state.boiler.addedCards[radId] = true;
-            state.boiler.consumerValues[radId] = 8;
-            saveState();
-            renderActiveTab();
-            openAnnexRadiatorModal(aKey);
+            if (aKey === 'overhang') {
+              state.boiler.addedCards['rad_overhang'] = true;
+              state.boiler.consumerValues['rad_overhang'] = 10;
+              saveState();
+              renderActiveTab();
+              openOverhangRadiatorModal();
+            } else {
+              var radId = 'rad_' + aKey;
+              state.boiler.addedCards[radId] = true;
+              state.boiler.consumerValues[radId] = 8;
+              saveState();
+              renderActiveTab();
+              openAnnexRadiatorModal(aKey);
+            }
           };
         });
         b.querySelectorAll('[data-add-dlc]').forEach(function (btn) {
@@ -1087,8 +1542,14 @@
             var id = btn.getAttribute('data-add-dlc');
             if (!state.boiler.addedCards) state.boiler.addedCards = {};
             state.boiler.addedCards[id] = true;
-            if (isSrc) { state.boiler.activeSources[id] = true; }
-            else {
+            if (isSrc) {
+              state.boiler.activeSources[id] = true;
+              var foundSrc = (db.sources || []).find(function (x) { return x.id === id; });
+              if (foundSrc && foundSrc.isDual) {
+                if (!state.boiler.sourceValues) state.boiler.sourceValues = {};
+                state.boiler.sourceValues[id] = 0;
+              }
+            } else {
               var found = (db.consumers || []).find(function (x) { return x.id === id; });
               state.boiler.consumerValues[id] = (found && found.defaultValue) ? found.defaultValue : 50;
             }
@@ -1099,8 +1560,15 @@
         if (okSrc) okSrc.onclick = function () {
           var n = b.querySelector('#bs-n').value.trim(); if (!n) return;
           var id = 'cs_' + Date.now();
-          state.boiler.customSources.push({ id: id, name: n, iconType: b.querySelector('#bs-ico').value, powerKw: Number(b.querySelector('#bs-k').value) || 15, minModulation: 0.3, efficiency: 0.92 });
-          state.boiler.activeSources[id] = true; saveState(); closeModal(); renderActiveTab();
+          var ico = b.querySelector('#bs-ico').value;
+          var isDual = ico === 'gas_dual';
+          state.boiler.customSources.push({ id: id, name: n, iconType: ico, isDual: isDual, powerKw: Number(b.querySelector('#bs-k').value) || 15, minModulation: 0.3, efficiency: 0.92 });
+          state.boiler.activeSources[id] = true;
+          if (isDual) {
+            if (!state.boiler.sourceValues) state.boiler.sourceValues = {};
+            state.boiler.sourceValues[id] = 0;
+          }
+          saveState(); closeModal(); renderActiveTab();
         };
         var okCons = b.querySelector('#bc-ok');
         if (okCons) okCons.onclick = function () {
@@ -1184,103 +1652,64 @@
   }
 
   function openProjectsModal() {
-    var saved = [];
-    try { saved = JSON.parse(localStorage.getItem(PROJECTS_KEY) || '[]'); } catch (e) {}
-    var listHtml = saved.length ? saved.map(function (p, i) {
-      return '<div class="pie-slot-card"><div><b>' + p.name + '</b><br><small>' + p.date + '</small></div>' +
-        '<div style="display:flex;gap:6px"><button type="button" class="btn btn-primary btn-sm" data-lp="' + i + '">Открыть</button><button type="button" class="btn btn-danger btn-sm" data-dp="' + i + '">✕</button></div></div>';
-    }).join('') : '<div style="font-size:13px;color:var(--text-muted)">Нет сохранённых объектов</div>';
+    var list = getSavedProjects();
+    var listHtml = list.length
+      ? list.map(function (p) {
+          return '<div class="saved-proj-row">' +
+            '<div style="min-width:0;flex:1"><b>' + p.name + '</b><small style="display:block;color:var(--text-muted)">' + p.date + '</small></div>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-load-proj="' + p.id + '">Открыть</button>' +
+            '<button type="button" class="btn btn-danger btn-sm" data-del-proj="' + p.id + '">✕</button>' +
+          '</div>';
+        }).join('')
+      : '<div style="font-size:12.5px;color:var(--text-muted);text-align:center;padding:8px">Нет сохранённых объектов</div>';
 
-    var appUrl = 'https://denisseemann.github.io/Warm_2beta/';
-
-    openModal('Сохранение и объекты',
-      '<div class="form-group"><label class="form-label">Название объекта</label><input type="text" id="p-name" class="form-input" value="' + state.projectName + '"></div>' +
-      '<button type="button" id="p-save" class="btn btn-primary btn-block">💾 Сохранить в память устройства</button>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-        '<button type="button" id="p-export" class="btn btn-outline btn-sm">📤 Экспорт JSON</button>' +
-        '<button type="button" id="p-import-btn" class="btn btn-outline btn-sm">📥 Импорт JSON</button>' +
-        '<input type="file" id="p-import-file" accept=".json,application/json" style="display:none">' +
-      '</div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px;max-height:26dvh;overflow-y:auto">' + listHtml + '</div>' +
-      '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--border);background:var(--bg-soft)">' +
-        '<img src="qr.png" alt="QR" style="width:62px;height:62px;border-radius:8px;border:1px solid var(--border);background:#fff;flex-shrink:0">' +
-        '<div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:4px">' +
-          '<b style="font-size:12px">Открыть на смартфоне</b>' +
-          '<small style="font-size:10.5px;color:var(--text-muted);word-break:break-all">' + appUrl + '</small>' +
-          '<button type="button" id="p-copy-url" class="btn btn-outline btn-sm" style="align-self:flex-start;padding:4px 8px;font-size:11px">📋 Копировать ссылку</button>' +
-        '</div>' +
-      '</div>' +
-      '<button type="button" id="p-reset" class="btn btn-danger btn-block">Сбросить на базовый дом</button>',
+    openModal('Сохранение и загрузка объектов',
+      '<div class="form-group"><label class="form-label">Название текущего дома / объекта</label>' +
+        '<div style="display:flex;gap:6px"><input type="text" id="proj-name-inp" class="form-input" value="' + (state.projectName || 'Новый дом') + '">' +
+        '<button type="button" id="proj-save-btn" class="btn btn-primary">💾</button></div></div>' +
+      '<div class="form-label" style="margin-top:4px">Сохранённые в памяти устройства:</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;max-height:38dvh;overflow-y:auto">' + listHtml + '</div>' +
+      '<button type="button" id="proj-new-btn" class="btn btn-outline btn-block" style="margin-top:6px">+ Создать чистый расчёт</button>',
       function (b) {
-        var copyBtn = b.querySelector('#p-copy-url');
-        if (copyBtn) {
-          copyBtn.onclick = function () {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              navigator.clipboard.writeText(appUrl).then(function () {
-                copyBtn.textContent = '✓ Скопировано';
-              });
-            }
-          };
-        }
-
-        b.querySelector('#p-save').onclick = function () {
-          state.projectName = b.querySelector('#p-name').value.trim() || 'Объект';
+        b.querySelector('#proj-save-btn').onclick = function () {
+          var nameVal = b.querySelector('#proj-name-inp').value.trim() || 'Новый дом';
+          state.projectName = nameVal;
           saveState();
-          saved.unshift({ name: state.projectName, date: new Date().toLocaleDateString('ru-RU'), data: JSON.parse(JSON.stringify(state)) });
-          localStorage.setItem(PROJECTS_KEY, JSON.stringify(saved.slice(0, 15)));
+          var curList = getSavedProjects();
+          curList.unshift({
+            id: 'p_' + Date.now(),
+            name: nameVal,
+            date: new Date().toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+            data: JSON.parse(JSON.stringify(state))
+          });
+          setSavedProjects(curList.slice(0, 20));
           openProjectsModal();
+          renderActiveTab();
         };
-
-        b.querySelector('#p-export').onclick = function () {
-          state.projectName = b.querySelector('#p-name').value.trim() || 'Объект';
-          saveState();
-          var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-          var url = URL.createObjectURL(blob);
-          var a = document.createElement('a');
-          var safeName = state.projectName.replace(/[^a-zA-Zа-яА-Я0-9_-]+/g, '_');
-          a.href = url;
-          a.download = 'TeploRaschet_' + safeName + '.json';
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        };
-
-        var fileInp = b.querySelector('#p-import-file');
-        b.querySelector('#p-import-btn').onclick = function () { fileInp.click(); };
-        fileInp.onchange = function (e) {
-          var file = e.target.files && e.target.files[0];
-          if (!file) return;
-          var reader = new FileReader();
-          reader.onload = function (ev) {
-            try {
-              var parsed = JSON.parse(ev.target.result);
-              state = mergeStateWithDefaults(parsed);
+        b.querySelectorAll('[data-load-proj]').forEach(function (btn) {
+          btn.onclick = function () {
+            var pid = btn.getAttribute('data-load-proj');
+            var found = getSavedProjects().find(function (x) { return x.id === pid; });
+            if (found && found.data) {
+              state = mergeStateWithDefaults(found.data);
               saveState();
               closeModal();
               switchTab(state.activeTab || '1');
-            } catch (err) {
-              alert('Ошибка чтения файла JSON. Проверьте формат файла.');
             }
           };
-          reader.readAsText(file);
-        };
-
-        b.querySelectorAll('[data-lp]').forEach(function (btn) {
-          btn.onclick = function () {
-            state = mergeStateWithDefaults(saved[Number(btn.getAttribute('data-lp'))].data);
-            saveState(); closeModal(); switchTab('1');
-          };
         });
-        b.querySelectorAll('[data-dp]').forEach(function (btn) {
+        b.querySelectorAll('[data-del-proj]').forEach(function (btn) {
           btn.onclick = function () {
-            saved.splice(Number(btn.getAttribute('data-dp')), 1);
-            localStorage.setItem(PROJECTS_KEY, JSON.stringify(saved));
+            var pid = btn.getAttribute('data-del-proj');
+            setSavedProjects(getSavedProjects().filter(function (x) { return x.id !== pid; }));
             openProjectsModal();
           };
         });
-        b.querySelector('#p-reset').onclick = function () {
-          state = getDefaultState(); saveState(); closeModal(); switchTab('1');
+        b.querySelector('#proj-new-btn').onclick = function () {
+          state = getDefaultState();
+          saveState();
+          closeModal();
+          switchTab('1');
         };
       }
     );
@@ -1289,7 +1718,8 @@
   function renderActiveTab() {
     var report = window.WarmEngine.calcFullReport(state);
     var geom = report.modes.cold.data.env.geometry;
-        if (state.activeTab === '1') {
+
+    if (state.activeTab === '1') {
       window.RenderHouse.renderTab1(document.getElementById('tab-1'), state, geom, {
         onSlotClick: openSlotModal,
         onSlotRemove: function (slot) {
@@ -1306,11 +1736,17 @@
 
     } else if (state.activeTab === '2') {
       window.RenderUI.renderTab2(document.getElementById('tab-2'), state, report, { onZoneClick: openTab2ZoneModal, onSelectCity: openCityModal });
-      } else if (state.activeTab === '3') {
+
+    } else if (state.activeTab === '3') {
       window.RenderBoiler.renderTab3(document.getElementById('tab-3'), state, report, {
         onAddItem: function (mode) { openAddBoilerModal(mode); },
         onToggleSource: function (id, isOn) {
           state.boiler.activeSources[id] = !!isOn;
+          saveState(); renderActiveTab();
+        },
+        onSourceValveSlide: function (id, pct) {
+          if (!state.boiler.sourceValues) state.boiler.sourceValues = {};
+          state.boiler.sourceValues[id] = pct;
           saveState(); renderActiveTab();
         },
         onConsumerSlide: function (id, val) {
@@ -1334,11 +1770,13 @@
             }
           );
         },
-        onOpenVentilation: function () { openVentilationModal(); },
+                onOpenVentilation: function () { openVentilationModal(); },
         onOpenAnnexRadiator: function (aKey) { openAnnexRadiatorModal(aKey); },
+        onOpenOverhangRadiator: function () { openOverhangRadiatorModal(); },
         onDeleteCard: function (id) {
           state.boiler.activeSources[id] = false;
           delete state.boiler.consumerValues[id];
+          if (state.boiler.sourceValues) delete state.boiler.sourceValues[id];
           if (state.boiler.addedCards) delete state.boiler.addedCards[id];
           state.boiler.customSources = (state.boiler.customSources || []).filter(function (x) { return x.id !== id; });
           state.boiler.customConsumers = (state.boiler.customConsumers || []).filter(function (x) { return x.id !== id; });
@@ -1346,8 +1784,24 @@
         }
       });
 
-       } else if (state.activeTab === '4') {
-      window.RenderReport.renderTab4(document.getElementById('tab-4'), state, report, {
+    } else if (state.activeTab === '4') {
+      window.RenderEmitters.renderTab4Emitters(document.getElementById('tab-4'), state, report, {
+        onZoneClick: openEmitterZoneModal,
+        onCycleSchedule: function () {
+          var scheds = (window.DLC_EMITTERS && window.DLC_EMITTERS.SCHEDULES) || [];
+          if (!scheds.length) return;
+          var curId = (state.emitters && state.emitters.scheduleId) || '75_65';
+          var idx = scheds.findIndex(function (s) { return s.id === curId; });
+          var next = scheds[(idx + 1) % scheds.length];
+          if (!state.emitters) state.emitters = { scheduleId: next.id, zones: {} };
+          state.emitters.scheduleId = next.id;
+          saveState();
+          renderActiveTab();
+        }
+      });
+
+    } else if (state.activeTab === '5') {
+      window.RenderReport.renderTab4(document.getElementById('tab-5'), state, report, {
         onSaveProject: openProjectsModal,
         onEditTariffs: function (curSym, tariffs) {
           var currencies = ['₽', '₸', 'Br', '€', '$'];
@@ -1378,7 +1832,6 @@
         }
       });
     }
-
   }
 
   document.addEventListener('DOMContentLoaded', function () {

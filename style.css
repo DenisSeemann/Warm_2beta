@@ -151,10 +151,11 @@ html, body {
   background: var(--bg-card);
   border-top: 1px solid var(--border);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   flex-shrink: 0;
   z-index: 10;
 }
+
 
 .nav-item {
   border: none;
@@ -397,9 +398,10 @@ input[type="range"] {
   border: 1px solid var(--border);
   background: var(--bg-soft);
 }
-/* === ВКЛАДКИ 1 И 2: ЕДИНАЯ 10-СЛОТОВАЯ СЕТКА ДОМА === */
+/* === ВКЛАДКИ 1, 2 И 4: ЕДИНАЯ 11-СЛОТОВАЯ СЕТКА ДОМА === */
 #tab-1.active,
-#tab-2.active {
+#tab-2.active,
+#tab-4.active {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -407,29 +409,30 @@ input[type="range"] {
 }
 
 #tab-1 .doll-grid,
-#tab-2 .doll-grid {
+#tab-2 .doll-grid,
+#tab-4 .doll-grid {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  grid-template-rows: 0.72fr 1.15fr 1.25fr 0.78fr;
-  gap: 8px;
+  grid-template-rows: 0.48fr 1.05fr 1.15fr 0.74fr 0.48fr;
+  gap: 7px;
 }
 
 .doll-slot {
   height: 100%;
   min-height: 0;
   min-width: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1.5px solid #D6E2F0;
   background: linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%);
-  padding: 8px 6px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 3px;
+  gap: 2px;
   cursor: pointer;
   box-shadow: 0 3px 10px rgba(24, 34, 48, 0.05);
   position: relative;
@@ -483,10 +486,13 @@ input[type="range"] {
 
 .slot-ico {
   font-size: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .slot-ico.big {
-  font-size: 30px;
+  font-size: 28px;
 }
 
 .slot-info {
@@ -495,6 +501,7 @@ input[type="range"] {
   text-align: left;
 }
 
+/* Ряд 1: Крыша на всю ширину */
 .slot-roof {
   grid-column: span 6;
   flex-direction: row;
@@ -502,36 +509,89 @@ input[type="range"] {
   gap: 10px;
 }
 
-.doll-grid > button:nth-child(2),
-.doll-grid > button:nth-child(3),
-.doll-grid > button:nth-child(4),
-.doll-grid > button:nth-child(5),
-.slot-core,
-.doll-grid > button:nth-child(7),
+/* Ряд 2 и Ряд 3: по 3 ячейки (2 колонки каждая) */
 .slot-overhang,
-.slot-floor,
-.slot-basement {
+.slot-upper,
+.dual-openings-slot,
+.slot-annex-left,
+.slot-core,
+.slot-annex-right {
   grid-column: span 2;
 }
 
-.slot-overhang,
+/* Ряд 4: Отмостка 1 (2 колонки) + Пол (2 колонки) + Отмостка 2 (2 колонки) */
+.slot-socle-out-1,
 .slot-floor,
+.slot-socle-out-2 {
+  grid-column: span 2;
+}
+
+/* Ряд 5: Подвал на всю ширину */
 .slot-basement {
+  grid-column: span 6;
+  flex-direction: row;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Двойной слот Окна + Двери в 2-м ряду справа */
+.dual-openings-slot {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+}
+
+.dual-openings-slot .half-slot {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  padding: 3px 6px;
+  border-radius: 11px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 6px;
+}
+
+.dual-openings-slot .half-slot .half-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.dual-openings-slot .half-slot b {
+  font-size: 11px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dual-openings-slot .half-slot small {
+  font-size: 9.5px;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-del-x {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 20px;
-  height: 20px;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #FEE2E2;
   color: #DC2626;
   border: 1px solid #FECACA;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -540,10 +600,13 @@ input[type="range"] {
   cursor: pointer;
   z-index: 2;
 }
-/* === НИЖНИЕ ПАНЕЛИ ВКЛАДОК 1, 2 И 3 (ВЫСОТА 218px) === */
+
+
+/* === НИЖНИЕ ПАНЕЛИ ВКЛАДОК 1, 2, 3 И 4 (ВЫСОТА 218px) === */
 #tab-1 .summary-calc-card,
 #tab-2 .loss-bars-card,
-#tab-3 .thermo-grid {
+#tab-3 .thermo-grid,
+#tab-4 .loss-bars-card {
   height: 218px;
   min-height: 218px;
   max-height: 218px;
@@ -552,7 +615,8 @@ input[type="range"] {
 }
 
 #tab-1 .summary-calc-card,
-#tab-2 .loss-bars-card.enlarged-bars {
+#tab-2 .loss-bars-card.enlarged-bars,
+#tab-4 .loss-bars-card.enlarged-bars {
   padding: 10px 14px 11px;
   display: flex;
   flex-direction: column;
@@ -561,7 +625,8 @@ input[type="range"] {
 }
 
 #tab-1 .summary-calc-title,
-#tab-2 .loss-bars-head.unified-head {
+#tab-2 .loss-bars-head.unified-head,
+#tab-4 .loss-bars-head.unified-head {
   height: 33px;
   min-height: 33px;
   max-height: 33px;
@@ -576,18 +641,8 @@ input[type="range"] {
   color: var(--text-main);
 }
 
-.summary-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.summary-row b {
-  color: var(--text-main);
-}
-
-#tab-2 .loss-head-left {
+#tab-2 .loss-head-left,
+#tab-4 .loss-head-left {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -595,13 +650,16 @@ input[type="range"] {
 
 #tab-2 .loss-head-left strong,
 #tab-2 .loss-top-total,
+#tab-4 .loss-head-left strong,
+#tab-4 .loss-top-total,
 .city-pill-fixed {
   font-size: 13px;
   font-weight: 700;
   line-height: 1.2;
 }
 
-#tab-2 .loss-top-total {
+#tab-2 .loss-top-total,
+#tab-4 .loss-top-total {
   color: var(--primary);
   white-space: nowrap;
 }
@@ -965,13 +1023,14 @@ input[type="range"] {
   color: var(--text-main);
 }
 
-/* === ВКЛАДКА 4: РАСЧЁТНЫЙ ЛИСТ === */
-#tab-4.active {
+/* === ВКЛАДКА 5: РАСЧЁТНЫЙ ЛИСТ === */
+#tab-5.active {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
   gap: 8px;
 }
+
 
 .report-hero-card {
   padding: 12px;
@@ -1087,10 +1146,3 @@ input[type="range"] {
   text-overflow: ellipsis;
 }
 
-.dual-overhang-slot .half-slot small {
-  font-size: 9.5px;
-  line-height: 1.1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
