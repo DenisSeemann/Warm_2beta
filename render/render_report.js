@@ -258,7 +258,7 @@ window.RenderReport = (function () {
 
   function openQrFullscreen() {
     var qrSrc = new URL('qr.png', window.location.href).href;
-    var appUrl = 'https://github.io';
+    var appUrl = 'https://denisseemann.github.io/Warm_2beta/';
     var existing = document.getElementById('qr-fullscreen-overlay');
     if (existing) existing.remove();
 
